@@ -1,0 +1,5 @@
+{
+  "name": "codesieve",
+  "owner": { "name": "Emre Sel" },
+  "plugins": [{ "name": "codesieve", "source": "./", "description": "Security audit (SAST) skills, agents and scanner." }]
+}
