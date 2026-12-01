@@ -3,7 +3,7 @@ name: taintwise-audit
 description: >-
   Security-audit (SAST) the current codebase with taintwise. Runs a deterministic
   pattern pre-scan, maps the attack surface and threat model, sends scouts over
-  up to 27 vulnerability playbooks (SQLi, NoSQLi, RCE, SSTI, deserialization, XSS,
+  up to 28 vulnerability playbooks (SQLi, NoSQLi, RCE, SSTI, deserialization, XSS,
   SSRF, XXE, path traversal, file upload, IDOR, missing auth, mass assignment,
   JWT, authn, CSRF/CORS, GraphQL, secrets, crypto, business logic, race
   conditions, LLM/agent security, mobile, supply chain, exposure, DoS...), traces

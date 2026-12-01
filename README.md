@@ -11,7 +11,7 @@ and argue with each other before anything is reported.
    │
    ├─ 1. pre-scan ────────── 57 pattern rules, seconds, no LLM      → hotspots.{json,md,sarif}
    ├─ 2. map ─────────────── stack, route matrix, threat model       → map.md
-   ├─ 3. plan ────────────── pick from 27 playbooks, log skips       → plan.json
+   ├─ 3. plan ────────────── pick from 28 playbooks, log skips       → plan.json
    ├─ 4. scouts (parallel) ─ find candidate sites per playbook       → candidates/*.json
    ├─ 5. hunters (batched) ─ trace source → sink, write PoCs         → findings/*.json
    ├─ 6. skeptics ────────── try to disprove every finding; chains   → verdicts in place
@@ -40,7 +40,7 @@ and argue with each other before anything is reported.
 
 ## Coverage
 
-27 playbooks, each with "it is / it is not" definitions, per-framework
+28 playbooks, each with "it is / it is not" definitions, per-framework
 vulnerable vs. safe patterns, recon searches, verification steps, dynamic tests
 and severity guidance.
 
@@ -166,7 +166,7 @@ Everything goes to `.taintwise/` in the audited project (git-ignored):
 
 ```
 taintwise/                  engine (stdlib only) + rules/*.json
-skills/taintwise-audit/     orchestrator skill + playbooks/ (27 + severity guide)
+skills/taintwise-audit/     orchestrator skill + playbooks/ (28 + severity guide)
 skills/taintwise-fix/       remediation skill
 agents/                     taintwise-scout, taintwise-hunter, taintwise-skeptic
 commands/                   /taintwise:scan, /taintwise:fix
