@@ -73,7 +73,8 @@ def detect_language(path: Path) -> Optional[str]:
     parts = path.parts
     if lower.endswith((".yml", ".yaml")) and len(parts) >= 3 and parts[-3] == ".github" and parts[-2] == "workflows":
         return "gha"
-    return EXT_LANG.get(path.suffix.lower())
+    # Unknown text files still get "any"-language rules (secrets, keys).
+    return EXT_LANG.get(path.suffix.lower(), "other")
 
 
 @dataclass

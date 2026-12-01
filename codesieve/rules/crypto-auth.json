@@ -14,7 +14,7 @@
         "[\"']verify_signature[\"']\\s*:\\s*False",
         "\\balgorithms\\s*=\\s*\\[[^\\]]*[\"']none[\"']",
         "\\balgorithms\\s*:\\s*\\[[^\\]]*[\"']none[\"']",
-        "\\bjwt\\.decode\\s*\\(\\s*\\w+\\s*\\)",
+        "\\bjwt\\.decode\\s*\\(\\s*[\\w.\\[\\]'\"]+\\s*\\)",
         "\\bjwt\\.decode\\s*\\(\\s*[^,)]+,\\s*\\{\\s*complete\\s*:",
         "\\bJWT\\.decode\\s*\\(\\s*\\w+\\s*,\\s*nil\\s*,\\s*false",
         "\\bparseUnsecuredClaims\\b|\\bparseClaimsJwt\\s*\\(",

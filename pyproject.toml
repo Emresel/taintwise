@@ -1,0 +1,31 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "codesieve"
+version = "0.1.0"
+description = "Run your code through a security sieve: pattern pre-scan + LLM-verified SAST findings."
+readme = "README.md"
+license = { text = "MIT" }
+authors = [{ name = "Emre Sel" }]
+requires-python = ">=3.9"
+keywords = ["security", "sast", "static-analysis", "vulnerability", "sarif", "claude-code"]
+classifiers = [
+  "Programming Language :: Python :: 3",
+  "License :: OSI Approved :: MIT License",
+  "Topic :: Security",
+  "Environment :: Console",
+]
+
+[project.urls]
+Homepage = "https://github.com/Emresel/codesieve"
+
+[project.scripts]
+codesieve = "codesieve.cli:main"
+
+[tool.setuptools]
+packages = ["codesieve"]
+
+[tool.setuptools.package-data]
+codesieve = ["rules/*.json"]

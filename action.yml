@@ -1,0 +1,46 @@
+name: codesieve
+description: Pattern pre-scan for security hotspots, with SARIF output for GitHub code scanning.
+author: Emre Sel
+branding:
+  icon: shield
+  color: orange
+inputs:
+  path:
+    description: Directory to scan
+    default: "."
+  fail-on:
+    description: Fail the step when a hotspot at or above this severity exists (critical, high, medium, low, info). Empty = never fail.
+    default: ""
+  min-severity:
+    description: Ignore hotspots below this severity
+    default: "low"
+  baseline:
+    description: Baseline file with accepted fingerprints
+    default: ""
+  sarif-file:
+    description: Where to write the SARIF report
+    default: codesieve.sarif
+outputs:
+  sarif-file:
+    description: Path of the SARIF report
+    value: ${{ inputs.sarif-file }}
+runs:
+  using: composite
+  steps:
+    - name: Run codesieve
+      shell: bash
+      env:
+        CS_PATH: ${{ inputs.path }}
+        CS_FAIL_ON: ${{ inputs.fail-on }}
+        CS_MIN: ${{ inputs.min-severity }}
+        CS_BASELINE: ${{ inputs.baseline }}
+        CS_SARIF: ${{ inputs.sarif-file }}
+        PYTHONPATH: ${{ github.action_path }}
+      run: |
+        args=(scan "$CS_PATH" --min-severity "$CS_MIN")
+        [ -n "$CS_BASELINE" ] && args+=(--baseline "$CS_BASELINE")
+        python3 -m codesieve "${args[@]}" -f sarif -o "$CS_SARIF"
+        python3 -m codesieve "${args[@]}" -f md >> "$GITHUB_STEP_SUMMARY"
+        if [ -n "$CS_FAIL_ON" ]; then
+          python3 -m codesieve "${args[@]}" --fail-on "$CS_FAIL_ON" -f text
+        fi

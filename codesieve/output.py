@@ -41,7 +41,7 @@ def to_text(hotspots: Sequence[Hotspot], color: bool = True) -> str:
         out.append("    " + h.snippet)
     s = summary(hotspots)
     out.append("")
-    out.append("%d hotspot(s): " % len(hotspots) + ", ".join("%s %d" % (k, v) for k, v in s.items() if v))
+    out.append("%d hotspot(s)%s" % (len(hotspots), (": " + ", ".join("%s %d" % (k, v) for k, v in s.items() if v)) if hotspots else " — clean"))
     return "\n".join(out)
 
 
@@ -119,7 +119,7 @@ def to_sarif(hotspots: Sequence[Hotspot], rules: Sequence[Rule]) -> str:
             "tool": {"driver": {
                 "name": "codesieve",
                 "version": __version__,
-                "informationUri": "https://github.com/emresel/codesieve",
+                "informationUri": "https://github.com/Emresel/codesieve",
                 "rules": rule_objs,
             }},
             "results": results,
