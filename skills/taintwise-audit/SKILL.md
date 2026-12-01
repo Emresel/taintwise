@@ -124,6 +124,7 @@ Each finds candidate sites only (no deep tracing) and writes
 `.taintwise/candidates/<playbook>.json`. Prompt contents: playbook path, mode +
 scope file, paths to `map.md` and `hotspots.json`, output path.
 
+In plugin installs agent types are namespaced (`taintwise:taintwise-scout`, etc.).
 If the agent type is unavailable, use a general-purpose subagent and paste the
 instructions from `agents/taintwise-scout.md` (two levels above this file, then
 `agents/`). Same for hunter and skeptic.

@@ -1,7 +1,14 @@
 {
   "name": "taintwise",
-  "owner": { "name": "Emre Sel" },
+  "owner": {
+    "name": "Emre Sel"
+  },
+  "description": "taintwise: open-source SAST for coding agents \u2014 deterministic pre-scan plus scout/hunter/skeptic LLM audit, Markdown + SARIF reports, guided fixes.",
   "plugins": [
-    { "name": "taintwise", "source": "./", "description": "SAST audit skills, scout/hunter/skeptic agents, fix skill and a stdlib-only scanner." }
+    {
+      "name": "taintwise",
+      "source": "./",
+      "description": "SAST audit skills, scout/hunter/skeptic agents, fix skill and a stdlib-only scanner."
+    }
   ]
 }

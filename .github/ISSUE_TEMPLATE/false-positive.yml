@@ -1,0 +1,32 @@
+name: False positive / false negative
+description: taintwise reported something that is not a vulnerability, or missed one
+labels: [accuracy]
+body:
+  - type: dropdown
+    id: kind
+    attributes:
+      label: Kind
+      options: [False positive, False negative]
+    validations: {required: true}
+  - type: input
+    id: where
+    attributes:
+      label: Rule ID or playbook
+      description: e.g. sqli-string-build, or the playbook named in the report
+    validations: {required: true}
+  - type: textarea
+    id: code
+    attributes:
+      label: Minimal code sample
+      description: The smallest snippet that reproduces it. Remove anything confidential.
+      render: text
+    validations: {required: true}
+  - type: textarea
+    id: why
+    attributes:
+      label: Why is this wrong?
+    validations: {required: true}
+  - type: input
+    id: version
+    attributes:
+      label: taintwise version / commit

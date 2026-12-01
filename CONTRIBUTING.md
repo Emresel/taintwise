@@ -1,0 +1,48 @@
+# Contributing to taintwise
+
+Thanks for helping. The most valuable contributions are:
+
+1. **False-positive / false-negative reports** with a minimal code sample.
+2. **New or sharper scanner rules** (high signal beats high recall here — the audit
+   stage provides recall).
+3. **Playbook improvements**: framework-specific vulnerable vs. safe patterns, better
+   "it is not" sections, verification steps.
+
+## Development setup
+
+No dependencies are needed beyond Python 3.9+.
+
+```bash
+git clone https://github.com/Emresel/taintwise && cd taintwise
+python3 -m unittest discover -s tests -t . -v
+python3 -m taintwise scan .          # the repo must stay clean
+claude plugin validate .             # if you have Claude Code
+```
+
+## Adding a scanner rule
+
+1. Add it to the matching file in `taintwise/rules/` (format: [docs/writing-rules.md](docs/writing-rules.md)).
+   Set `playbook` to an existing playbook.
+2. Add a vulnerable example to `tests/fixtures/vulnapp/` and its expected
+   `(file, rule_id)` pair to `test_vulnerable_fixture_detected` in `tests/test_engine.py`.
+3. Make sure `tests/fixtures/safeapp/` (idiomatic safe code) still produces no hotspots.
+4. Run the tests and a self-scan.
+
+## Editing playbooks and agents
+
+Playbooks live in `skills/taintwise-audit/playbooks/`. Keep the common structure:
+*it is / it is not*, stack reference (✗ / ✓), recon, gate, verify, dynamic test,
+severity. If you add a playbook, add it to the group table in
+`skills/taintwise-audit/SKILL.md` (a test checks the two stay in sync) and route at
+least one rule to it if a pattern makes sense.
+
+Agent role files (`agents/*.md`) and skills are prompts: keep them short, concrete and
+testable. Describe changes in the PR with an example of the behaviour before/after.
+
+## Pull requests
+
+- One topic per PR; include tests for engine and rule changes.
+- Keep the engine dependency-free and compatible with Python 3.9.
+- Do not commit real secrets, even "expired" ones. Build key-shaped test strings at
+  runtime if you need them (see `test_secret_redacted`).
+- By contributing you agree that your contribution is licensed under the MIT License.

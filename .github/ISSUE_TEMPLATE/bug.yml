@@ -1,0 +1,20 @@
+name: Bug report
+description: Something in the scanner, skills, installer or action does not work
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+    validations: {required: true}
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce
+    validations: {required: true}
+  - type: input
+    id: env
+    attributes:
+      label: Environment
+      description: OS, Python version, agent (Claude Code / Codex / ...) and version, taintwise version
+    validations: {required: true}

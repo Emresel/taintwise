@@ -2,9 +2,19 @@
   "name": "taintwise",
   "version": "0.2.0",
   "description": "Trace the taint, prove the bug: deterministic pre-scan + scout/hunter/skeptic LLM audit over 28 vulnerability playbooks, with Markdown + SARIF reports and guided fixes.",
-  "author": { "name": "Emre Sel" },
+  "author": {
+    "name": "Emre Sel"
+  },
   "homepage": "https://github.com/Emresel/taintwise",
   "repository": "https://github.com/Emresel/taintwise",
   "license": "MIT",
-  "keywords": ["security", "sast", "vulnerability", "audit", "taint-analysis", "sarif"]
+  "keywords": [
+    "security",
+    "sast",
+    "vulnerability",
+    "audit",
+    "taint-analysis",
+    "sarif"
+  ],
+  "icon": "assets/icon.png"
 }
