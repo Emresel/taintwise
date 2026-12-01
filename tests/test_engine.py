@@ -154,6 +154,7 @@ class TestReport(unittest.TestCase):
             chain = dict(f, title="Chain", chain=["TW-AAAA0000"], line=2)
             (tmp / "findings" / "chains-b1.json").write_text(json.dumps({"findings": [chain]}))
             (tmp / "summary.md").write_text("Overall risk is high.")
+            (tmp / "triage.json").write_text(json.dumps({"selected": ["sqli-1"], "dropped": {"sqli-2": "constant"}}))
             st = status(str(tmp))
             self.assertEqual(st["candidates_files"], 2)
             self.assertFalse(st["report"])
@@ -161,7 +162,7 @@ class TestReport(unittest.TestCase):
             self.assertEqual((n, errors), (2, []))
             report = (tmp / "REPORT.md").read_text()
             for needle in ("Overall risk is high.", "## Appendix: coverage", "| mobile | skipped |",
-                           "| sqli | hunted | 2 | 1 | 0 |", "| xss | scouted | 0 |", "How to verify",
+                           "| sqli | hunted | 2 | 1 | 1 | 0 |", "| xss | scouted | 0 |", "Scouts proposed 2 candidate sites; 1 were traced", "How to verify",
                            "**Chains:**", "**Entry point:** `GET /x`", "## 🟥 Critical"):
                 self.assertIn(needle, report)
             data = json.loads((tmp / "findings.json").read_text())
@@ -185,7 +186,7 @@ class TestReport(unittest.TestCase):
             self.assertEqual(len(errors), 1)
             report = (tmp / "REPORT.md").read_text()
             self.assertIn("SQL injection in search", report)
-            self.assertIn("1 candidate finding(s) were rejected", report)
+            self.assertIn("who rejected 1.", report)
             data = json.loads((tmp / "findings.json").read_text())
             self.assertEqual(data["findings"][0]["severity"], "high")
             self.assertTrue(data["findings"][0]["id"].startswith("TW-"))

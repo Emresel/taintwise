@@ -99,7 +99,7 @@ def cmd_status(args: argparse.Namespace) -> int:
         print(json.dumps(st, indent=2))
         return 0
     stages = [("pre-scan", st["prescan"]), ("map", st["map"]), ("plan", st["plan"]),
-              ("scouts", st["candidates_files"]), ("hunters/skeptics", st["findings_files"]),
+              ("scouts", st["candidates_files"]), ("triage", st["triage"]), ("hunters/skeptics", st["findings_files"]),
               ("summary", st["summary"]), ("report", st["report"])]
     for name, val in stages:
         mark = "done" if val else "-"

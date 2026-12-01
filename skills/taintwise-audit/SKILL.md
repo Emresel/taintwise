@@ -69,7 +69,9 @@ $TW scan . --out-dir .taintwise -q
 ```
 
 Hotspots are **leads, not findings**; each carries a `playbook` field for routing.
-Ensure `.taintwise/` is git-ignored (add it to `.gitignore` if not; tell the user).
+Keep `.taintwise/` out of git without touching tracked files: if
+`git check-ignore -q .taintwise/x` fails, append `.taintwise/` to `.git/info/exclude`
+(local only) and tell the user they may add it to `.gitignore`.
 
 ## 2. Map & threat model (you, not a subagent)
 
@@ -114,7 +116,10 @@ Record a reason for every skipped playbook — the report shows coverage.
 
 ## 4. Scout (parallel, cheap)
 
-Launch one **`taintwise-scout`** subagent per selected playbook, all in one message.
+Launch **`taintwise-scout`** subagents, all in one message. Large repos: one scout
+per playbook. Small/medium repos (< ~500 source files): group 2–4 related
+playbooks per scout (e.g. idor + mass-assignment + missing-auth; authn + jwt +
+crypto + secrets), still one output file per playbook.
 Each finds candidate sites only (no deep tracing) and writes
 `.taintwise/candidates/<playbook>.json`. Prompt contents: playbook path, mode +
 scope file, paths to `map.md` and `hotspots.json`, output path.
@@ -125,10 +130,22 @@ instructions from `agents/taintwise-scout.md` (two levels above this file, then
 
 **Gate:** playbooks with zero candidates are done — they need no hunters.
 
+## 4b. Triage (you)
+
+Scouts optimize for recall, so expect many low-value candidates ("looks scoped,
+listed for completeness"). Read all candidate files compactly (id, location,
+one-line why) and select those with a plausible path to impact. Merge candidates
+that describe the same root cause across playbooks. Record the selection in
+`.taintwise/triage.json`: `{"selected": ["idor-19", ...], "dropped": {"idor-6": "scoped by requireOpenMatch"}}`
+— dropped candidates with a reason still count as covered. Aim for at most
+~12 hunter batches; if more candidates truly deserve tracing, run waves.
+
 ## 5. Hunt (parallel batches)
 
-Split each playbook's candidates into batches of **3–5** (keep candidates that share
-a file or handler together). Launch one **`taintwise-hunter`** per batch, all in one
+Split the selected candidates into **themed batches of 3–6** (a theme = one asset
+or subsystem, e.g. "sessions & devices", "subscriptions", "admin surface"; keep
+candidates that share files together). A themed batch may span playbooks: name its
+file `.taintwise/findings/<theme>-b<N>.json` and set `playbook` on every finding. Launch one **`taintwise-hunter`** per batch, all in one
 message (if there are more than ~12 batches, run waves of 12). Each hunter traces
 its candidates end-to-end and writes `.taintwise/findings/<playbook>-b<N>.json`
 following `docs/finding-schema.md` (in the repo; summarized in the hunter
