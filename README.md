@@ -1,170 +1,187 @@
-# codesieve
+# taintwise
 
-**Run your code through a security sieve.**
+**Trace the taint. Prove the bug.**
 
-codesieve is an open-source static application security testing (SAST) kit with
-two layers:
-
-1. **A fast, deterministic pre-scan.** A zero-dependency Python engine with 46+
-   rules across Python, JS/TS, Java/Kotlin, PHP, Go, Ruby, C#, Dockerfiles,
-   GitHub Actions and Terraform. It runs in seconds, in CI, without an LLM, and
-   emits SARIF.
-2. **An LLM audit that verifies.** Agent skills for Claude Code (and any agent
-   that reads `AGENTS.md`) map your attack surface, send parallel *hunters* down
-   11 vulnerability playbooks, then send *skeptics* to try to disprove every
-   finding. Only what survives goes into the report.
+taintwise is an open-source static application security testing (SAST) toolkit
+that combines a fast deterministic scanner with LLM agents that trace data flow
+and argue with each other before anything is reported.
 
 ```
- your repo ──► pre-scan ──► map ──► hunters (parallel) ──► skeptics ──► REPORT.md
-              hotspots.json  map.md   findings/*.json      verdicts     findings.sarif
+ your repo
+   │
+   ├─ 1. pre-scan ────────── 57 pattern rules, seconds, no LLM      → hotspots.{json,md,sarif}
+   ├─ 2. map ─────────────── stack, route matrix, threat model       → map.md
+   ├─ 3. plan ────────────── pick from 27 playbooks, log skips       → plan.json
+   ├─ 4. scouts (parallel) ─ find candidate sites per playbook       → candidates/*.json
+   ├─ 5. hunters (batched) ─ trace source → sink, write PoCs         → findings/*.json
+   ├─ 6. skeptics ────────── try to disprove every finding; chains   → verdicts in place
+   └─ 7. report ──────────── rendered by code, not by the model      → REPORT.md · findings.sarif
 ```
 
-## Why another SAST tool?
+## Highlights
 
-| | codesieve |
+- **Zero-copy install.** Claude Code plugin, or a one-line installer for any repo.
+  Works with Claude Code, Codex, Cursor, OpenCode and other `AGENTS.md`-aware agents.
+- **Two layers.** A stdlib-only Python engine (CI-friendly, SARIF, baselines,
+  `--fail-on`) feeds an LLM audit that reasons about data flow and business rules.
+- **Scout → hunter → skeptic.** Cheap scouts maximize recall, hunters trace small
+  batches (3–5 sites) in parallel, skeptics try to reject each result. Only what
+  survives reaches the report, with a verdict (`confirmed` / `likely` / `needs-review`).
+- **Attack chains.** The orchestrator links findings (open redirect + OAuth,
+  SSRF + metadata, XSS + missing CSRF…) into chained findings.
+- **Deterministic report.** Agents write JSON to a schema; the engine validates,
+  de-duplicates, assigns stable IDs, and renders Markdown + SARIF with an executive
+  summary, vulnerability index, per-finding data flow, PoC, dynamic-test steps,
+  fix, skeptic notes, and a **coverage appendix** (what ran, what was skipped, why).
+- **Modes.** `full`, `quick`, `diff` (only a branch/PR), `recheck` (after fixes).
+  Resumable: finished stages are skipped on re-run (`taintwise status`).
+- **Fix, too.** `taintwise-fix` remediates chosen findings with a regression test
+  each, then rechecks.
+
+## Coverage
+
+27 playbooks, each with "it is / it is not" definitions, per-framework
+vulnerable vs. safe patterns, recon searches, verification steps, dynamic tests
+and severity guidance.
+
+| Group | Playbooks |
 |---|---|
-| **No copying your project around** | Install as a Claude Code plugin, or drop it into a repo with one command |
-| **Deterministic + LLM** | Pattern rules give coverage and speed; agents give data-flow reasoning |
-| **Adversarial verification** | A skeptic pass tries to reject each finding (sanitizers, auth middleware, unreachable code) |
-| **Structured output** | Agents write JSON; the report is rendered by code, so it is consistent every time |
-| **CI-ready** | GitHub Action, SARIF upload, `--fail-on`, baselines, inline `sieve-ignore` |
-| **Diff mode** | Audit only what a branch or PR changed |
-| **Modern classes** | Prompt injection & LLM-output sinks, CI pwn-requests, IaC exposure |
+| Injection | SQL injection · NoSQL injection · OS command & code injection (RCE) · SSTI · Unsafe deserialization · GraphQL injection & API security · LDAP/XPath/CRLF/host-header/log/prototype-pollution/CSV injection |
+| Client-side & web | XSS (reflected, stored, DOM, Markdown) · CSRF & CORS · Open redirect |
+| Server-side requests & files | SSRF · XXE · Path traversal, LFI & zip slip · Insecure file upload |
+| Access control | IDOR/BOLA · Missing authentication & function-level authz · Mass assignment & data over-exposure |
+| Identity | Authentication, sessions, account recovery, OAuth/OIDC/SAML, MFA · JWT |
+| Secrets & crypto | Hard-coded/exposed secrets (client-shipped vs backend) · Cryptographic failures & TLS |
+| Logic | Business logic (13 categories: price, coupons, refunds, subscriptions, transfers…) · Race conditions & TOCTOU |
+| Platform | LLM & agent security (OWASP LLM Top 10) · Mobile (iOS/Android) · CI/CD & supply chain · Info disclosure & misconfiguration · Application-level DoS |
 
-## Quick start
+Languages for the pre-scan: Python, JavaScript/TypeScript, Java/Kotlin, PHP, Go,
+Ruby, C#, Swift, plus Dockerfiles, GitHub Actions, Terraform, plist and Android
+manifests. The LLM stage reads any language.
 
-### Option A — Claude Code plugin
+## Install
 
-```bash
-claude plugin marketplace add Emresel/codesieve
-```
-
-```bash
-claude plugin install codesieve@codesieve
-```
-
-Then, inside any project:
-
-```
-/codesieve:scan            # full audit
-/codesieve:scan diff       # only this branch's changes
-/codesieve:scan quick      # verify pre-scan hotspots only
-```
-
-### Option B — install into a project (Claude Code, Codex, Cursor, OpenCode, …)
+### Claude Code plugin
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/Emresel/codesieve/main/install.sh | bash -s -- /path/to/project
-```
-
-This adds `.claude/` and `.agents/` folders (skills, agents, engine) and an
-`AGENTS.md`. Use `--claude` or `--agents` to install only one. Then ask your agent:
-*"run a codesieve security audit"*.
-
-### Option C — pre-scan only (no LLM)
-
-```bash
-pipx install git+https://github.com/Emresel/codesieve
+claude plugin marketplace add Emresel/taintwise
 ```
 
 ```bash
-codesieve scan .
+claude plugin install taintwise@taintwise
 ```
 
-## The pre-scan CLI
+Then in any project:
+
+```
+/taintwise:scan              full audit
+/taintwise:scan diff         only this branch's changes
+/taintwise:scan quick        verify pre-scan hotspots only
+/taintwise:scan recheck      re-verify findings after fixes
+/taintwise:fix               fix confirmed critical/high findings with tests
+```
+
+### Any project, any agent
 
 ```bash
-codesieve scan [path]                     # colored text output
-codesieve scan . -f sarif -o out.sarif    # text | json | sarif | md
-codesieve scan . --out-dir .sieve -q      # writes hotspots.{json,md,sarif}
-codesieve scan . --fail-on high           # exit 1 if any high/critical hotspot
-codesieve scan . --min-severity medium
-codesieve baseline .                      # accept current hotspots -> .sieve-baseline.json
-codesieve scan . --baseline .sieve-baseline.json   # report only new ones
-codesieve rules                           # list rules
-codesieve report .sieve                   # render agent findings into REPORT.md + SARIF
+curl -fsSL https://raw.githubusercontent.com/Emresel/taintwise/main/install.sh | bash -s -- /path/to/project
 ```
 
-- Respects `.gitignore` in git repos (use `--no-git` to walk everything).
-- Skip paths with a `.sieveignore` file (glob per line).
-- Suppress a line with a `sieve-ignore` comment, or the next line with `sieve-ignore-next-line`.
+Installs into `.claude/` and `.agents/` (skills, agents, engine) and adds an
+`AGENTS.md` section. Use `--claude` or `--agents` to install only one. Then ask
+your agent: *"run a taintwise security audit"*.
+
+### Scanner only (no LLM)
+
+```bash
+pipx install git+https://github.com/Emresel/taintwise
+```
+
+```bash
+taintwise scan .
+```
+
+## CLI
+
+```bash
+taintwise scan [path]                        # colored text
+taintwise scan . -f sarif -o out.sarif       # text | json | sarif | md
+taintwise scan . --out-dir .taintwise -q     # hotspots.{json,md,sarif}
+taintwise scan . --fail-on high              # exit 1 at/above severity
+taintwise scan . --min-severity medium
+taintwise baseline .                         # accept current hotspots
+taintwise scan . --baseline .taintwise-baseline.json
+taintwise rules                              # list rules
+taintwise status                             # audit stages done (resume)
+taintwise report .taintwise --strict         # render agent findings
+```
+
+- Respects `.gitignore` in git repos (`--no-git` walks everything).
+- `.taintwiseignore`: one glob per line to skip paths.
+- Inline: `taintwise-ignore` on a line, or `taintwise-ignore-next-line` above it.
 - Secrets are redacted in all output.
-- Add your own rules with `--rules my-rules.json` (same format as [`codesieve/rules/`](codesieve/rules)).
+- Custom rules: `--rules my-rules.json` (format: [`taintwise/rules/`](taintwise/rules)).
 
-**Hotspots are leads, not verdicts.** Pattern matching cannot see data flow; the
-LLM audit is what turns a hotspot into a finding (or throws it away).
+Hotspots are **leads, not verdicts** — pattern matching cannot see data flow.
 
 ## GitHub Action
 
 ```yaml
 jobs:
-  codesieve:
+  taintwise:
     runs-on: ubuntu-latest
     permissions:
       contents: read
       security-events: write
     steps:
       - uses: actions/checkout@v4
-      - uses: Emresel/codesieve@main
-        id: sieve
+      - uses: Emresel/taintwise@main
+        id: taintwise
         with:
-          fail-on: high          # optional
-          # baseline: .sieve-baseline.json
+          fail-on: high            # optional
+          # baseline: .taintwise-baseline.json
       - uses: github/codeql-action/upload-sarif@v3
         if: always()
         with:
-          sarif_file: ${{ steps.sieve.outputs.sarif-file }}
-          category: codesieve
+          sarif_file: ${{ steps.taintwise.outputs.sarif-file }}
+          category: taintwise
 ```
-
-A Markdown summary is added to the job page; results appear under
-**Security → Code scanning**.
-
-## What it covers
-
-| Playbook | Classes |
-|---|---|
-| injection | SQL, NoSQL, OS command, eval, SSTI, LDAP/XPath, prototype pollution |
-| xss | Reflected, stored, DOM, unsafe Markdown/HTML rendering |
-| ssrf | Server-side requests, webhooks, open redirects |
-| files | Path traversal, file upload, XXE, zip slip |
-| authn | Sessions, JWT, password reset, OAuth/OIDC, CSRF, MFA |
-| authz | IDOR/BOLA, missing auth, function-level authz, mass assignment, tenancy |
-| secrets-crypto | Hard-coded secrets, weak crypto/randomness, TLS, debug/CORS config |
-| deserialization | pickle, YAML, Java/.NET/PHP/Ruby object deserialization |
-| logic | Trusting client values, workflow bypass, race conditions, webhooks |
-| ai | Prompt injection impact, LLM output to sinks, agent tool abuse |
-| supply-chain | GitHub Actions, Dockerfiles, IaC, install scripts |
 
 ## Output
 
-Everything lands in `.sieve/` in the audited project (add it to `.gitignore`):
+Everything goes to `.taintwise/` in the audited project (git-ignored):
 
 | File | Contents |
 |---|---|
-| `hotspots.{json,md,sarif}` | Pre-scan leads |
-| `map.md` | Stack, entry points, auth model, sinks |
-| `findings/<playbook>.json` | Hunter findings with skeptic verdicts ([schema](docs/finding-schema.md)) |
-| `REPORT.md` | Final report, ranked by severity, with data flow, PoC and fix |
-| `findings.json` / `findings.sarif` | Machine-readable final findings |
+| `hotspots.{json,md,sarif}` | Pre-scan leads, each routed to a playbook |
+| `map.md` | Stack, route matrix, auth model, sinks, trust boundaries, sensitive data, business assets |
+| `plan.json` | Playbooks selected and skipped (with reasons) |
+| `candidates/<playbook>.json` | Scout results |
+| `findings/<playbook>-b<N>.json` | Hunter findings + skeptic verdicts ([schema](docs/finding-schema.md)) |
+| `summary.md` | Executive summary |
+| `REPORT.md` | Final report |
+| `findings.json` / `findings.sarif` | Machine-readable results + coverage |
 
 ## Repository layout
 
 ```
-codesieve/            Python engine (stdlib only) + rules/*.json
-skills/sieve-audit/   Orchestrator skill + playbooks/
-agents/               sieve-hunter, sieve-skeptic subagents
-commands/scan.md      /codesieve:scan
-.claude-plugin/       Plugin + marketplace manifests
-action.yml            GitHub Action
-install.sh            Per-project installer
-tests/                Unit tests + vulnerable/safe fixtures
+taintwise/                  engine (stdlib only) + rules/*.json
+skills/taintwise-audit/     orchestrator skill + playbooks/ (27 + severity guide)
+skills/taintwise-fix/       remediation skill
+agents/                     taintwise-scout, taintwise-hunter, taintwise-skeptic
+commands/                   /taintwise:scan, /taintwise:fix
+.claude-plugin/             plugin + marketplace manifests
+action.yml                  GitHub Action
+install.sh                  per-project installer
+tests/                      unit tests + vulnerable/safe fixtures
 ```
 
 ## Contributing
 
-New rules and playbook improvements are welcome. Every new rule needs a positive
-case in `tests/fixtures/vulnapp` and must stay silent on `tests/fixtures/safeapp`.
+Rules: every new rule needs a `playbook`, a positive case in
+`tests/fixtures/vulnapp`, and must stay silent on `tests/fixtures/safeapp`.
+Playbooks: keep the structure (is / is not, stack reference, recon, gate, verify,
+dynamic test, severity).
 
 ```bash
 python3 -m unittest discover -s tests -t . -v
@@ -172,9 +189,8 @@ python3 -m unittest discover -s tests -t . -v
 
 ## Disclaimer
 
-codesieve helps find vulnerabilities; it does not prove their absence. Only scan
-code you are authorized to test. Findings produced by language models can be wrong.
-Review them before acting.
+taintwise helps find vulnerabilities; it cannot prove their absence. Scan only
+code you are authorized to test. LLM-produced findings can be wrong — review them.
 
 ## License
 

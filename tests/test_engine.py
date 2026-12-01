@@ -4,10 +4,13 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from codesieve.cli import main
-from codesieve.engine import load_rules, scan
-from codesieve.output import to_sarif
-from codesieve.report import build_report
+from taintwise.cli import main
+from taintwise.engine import load_rules, scan
+from taintwise.output import to_sarif
+from taintwise.report import build_report, status
+
+ROOT = Path(__file__).resolve().parent.parent
+PLAYBOOKS = ROOT / "skills" / "taintwise-audit" / "playbooks"
 
 FIX = Path(__file__).parent / "fixtures"
 RULES = load_rules()
@@ -58,9 +61,36 @@ class TestRules(unittest.TestCase):
             (".github/workflows/triage.yml", "gha-write-all"),
             ("keys.pem", "secret-private-key"),
             ("agent.py", "llm-output-executed"),
+            ("graphql.js", "graphql-dynamic-document"),
+            ("graphql.js", "graphql-introspection-enabled"),
+            ("graphql.js", "header-injection"),
+            ("graphql.js", "sensitive-data-logged"),
+            ("graphql.js", "jwt-header-key-injection"),
+            ("ios/Info.plist", "ios-ats-disabled"),
+            ("ios/Session.swift", "ios-insecure-storage"),
+            ("android/AndroidManifest.xml", "android-manifest-risk"),
+            ("android/WebActivity.java", "android-webview-risk"),
+            ("android/WebActivity.java", "log-injection"),
         }
         missing = expected - found
         self.assertFalse(missing, "missed: %s" % sorted(missing))
+
+    def test_every_rule_routes_to_existing_playbook(self):
+        for r in RULES:
+            self.assertTrue(r.playbook, r.id)
+            self.assertTrue((PLAYBOOKS / (r.playbook + ".md")).is_file(), "%s -> %s" % (r.id, r.playbook))
+
+    def test_skill_lists_only_existing_playbooks(self):
+        import re
+        text = (ROOT / "skills" / "taintwise-audit" / "SKILL.md").read_text()
+        table = text.split("| Group | Playbooks |")[1].split("\n\n")[0]
+        names = set(re.findall(r"`([a-z-]+)`", table))
+        on_disk = {p.stem for p in PLAYBOOKS.glob("*.md") if not p.stem.startswith("_")}
+        self.assertEqual(names, on_disk)
+
+    def test_hotspots_carry_playbook(self):
+        for h in scan(str(FIX / "vulnapp"), RULES, use_git=False):
+            self.assertTrue(h.playbook)
 
     def test_safe_fixture_clean(self):
         self.assertEqual(hits(FIX / "safeapp"), set())
@@ -74,24 +104,25 @@ class TestEngineFeatures(unittest.TestCase):
         shutil.rmtree(self.tmp)
 
     def test_inline_suppression(self):
-        (self.tmp / "a.py").write_text("import os\nos.system(cmd)  # sieve-ignore\n# sieve-ignore-next-line\nos.system(cmd)\n")
+        (self.tmp / "a.py").write_text("import os\nos.system(cmd)  # taintwise-ignore\n# taintwise-ignore-next-line\nos.system(cmd)\n")
         self.assertEqual(hits(self.tmp), set())
 
-    def test_sieveignore_file(self):
+    def test_ignore_file(self):
         (self.tmp / "gen").mkdir()
-        (self.tmp / "gen" / "a.py").write_text("eval(x)\n")  # sieve-ignore
-        (self.tmp / ".sieveignore").write_text("gen/\n")
+        (self.tmp / "gen" / "a.py").write_text("eval(x)\n")  # taintwise-ignore
+        (self.tmp / ".taintwiseignore").write_text("gen/\n")
         self.assertEqual(hits(self.tmp), set())
 
     def test_secret_redacted(self):
-        (self.tmp / "c.py").write_text('API_KEY = "AKIAIOSFODNN7EXAMPLE"\n')
+        fake = "AKIA" + "Z7Q3RTWLPK2M4N8B"  # assembled at runtime so the repo holds no key-shaped string
+        (self.tmp / "c.py").write_text('API_KEY = "%s"\n' % fake)
         found = scan(str(self.tmp), RULES, use_git=False)
         self.assertTrue(found)
         for h in found:
-            self.assertNotIn("AKIAIOSFODNN7EXAMPLE", h.snippet)
+            self.assertNotIn(fake, h.snippet)
 
     def test_baseline_and_fail_on(self):
-        (self.tmp / "a.py").write_text("eval(x)\n")  # sieve-ignore
+        (self.tmp / "a.py").write_text("eval(x)\n")  # taintwise-ignore
         base = str(self.tmp / "base.json")
         self.assertEqual(main(["scan", str(self.tmp), "--no-git", "-f", "json", "-o", str(self.tmp / "o.json"), "--fail-on", "high"]), 1)
         main(["baseline", str(self.tmp), "-o", base])
@@ -109,6 +140,36 @@ class TestEngineFeatures(unittest.TestCase):
 
 
 class TestReport(unittest.TestCase):
+    def test_coverage_chain_and_status(self):
+        tmp = Path(tempfile.mkdtemp())
+        try:
+            (tmp / "findings").mkdir()
+            (tmp / "candidates").mkdir()
+            (tmp / "plan.json").write_text(json.dumps({"playbooks": ["sqli", "xss"], "skipped": {"mobile": "no app"}}))
+            (tmp / "candidates" / "sqli.json").write_text(json.dumps({"playbook": "sqli", "candidates": [{"id": "sqli-1"}, {"id": "sqli-2"}]}))
+            (tmp / "candidates" / "xss.json").write_text(json.dumps({"playbook": "xss", "candidates": []}))
+            f = {"title": "SQLi", "severity": "critical", "verdict": "confirmed", "path": "a.py", "line": 1,
+                 "description": "d", "fix": "f", "dynamic_test": "send it", "entry": "GET /x"}
+            (tmp / "findings" / "sqli-b1.json").write_text(json.dumps({"playbook": "sqli", "findings": [f]}))
+            chain = dict(f, title="Chain", chain=["TW-AAAA0000"], line=2)
+            (tmp / "findings" / "chains-b1.json").write_text(json.dumps({"findings": [chain]}))
+            (tmp / "summary.md").write_text("Overall risk is high.")
+            st = status(str(tmp))
+            self.assertEqual(st["candidates_files"], 2)
+            self.assertFalse(st["report"])
+            n, errors = build_report(str(tmp), "demo")
+            self.assertEqual((n, errors), (2, []))
+            report = (tmp / "REPORT.md").read_text()
+            for needle in ("Overall risk is high.", "## Appendix: coverage", "| mobile | skipped |",
+                           "| sqli | hunted | 2 | 1 | 0 |", "| xss | scouted | 0 |", "How to verify",
+                           "**Chains:**", "**Entry point:** `GET /x`", "## 🟥 Critical"):
+                self.assertIn(needle, report)
+            data = json.loads((tmp / "findings.json").read_text())
+            self.assertEqual({f["playbook"] for f in data["findings"]}, {"sqli", "chains"})
+            self.assertTrue(status(str(tmp))["report"])
+        finally:
+            shutil.rmtree(tmp)
+
     def test_merge_and_render(self):
         tmp = Path(tempfile.mkdtemp())
         try:
@@ -124,10 +185,10 @@ class TestReport(unittest.TestCase):
             self.assertEqual(len(errors), 1)
             report = (tmp / "REPORT.md").read_text()
             self.assertIn("SQL injection in search", report)
-            self.assertIn("1 candidate(s) were rejected", report)
+            self.assertIn("1 candidate finding(s) were rejected", report)
             data = json.loads((tmp / "findings.json").read_text())
             self.assertEqual(data["findings"][0]["severity"], "high")
-            self.assertTrue(data["findings"][0]["id"].startswith("CS-"))
+            self.assertTrue(data["findings"][0]["id"].startswith("TW-"))
             json.loads((tmp / "findings.sarif").read_text())
         finally:
             shutil.rmtree(tmp)

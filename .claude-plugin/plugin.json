@@ -1,8 +1,10 @@
 {
-  "name": "codesieve",
-  "version": "0.1.0",
-  "description": "Run your code through a security sieve: deterministic pre-scan + LLM hunters + skeptic verification + SARIF report.",
+  "name": "taintwise",
+  "version": "0.2.0",
+  "description": "Trace the taint, prove the bug: deterministic pre-scan + scout/hunter/skeptic LLM audit over 27 vulnerability playbooks, with Markdown + SARIF reports and guided fixes.",
   "author": { "name": "Emre Sel" },
+  "homepage": "https://github.com/Emresel/taintwise",
+  "repository": "https://github.com/Emresel/taintwise",
   "license": "MIT",
-  "keywords": ["security", "sast", "vulnerability", "audit"]
+  "keywords": ["security", "sast", "vulnerability", "audit", "taint-analysis", "sarif"]
 }

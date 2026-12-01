@@ -1,5 +1,5 @@
-name: codesieve
-description: Pattern pre-scan for security hotspots, with SARIF output for GitHub code scanning.
+name: taintwise
+description: Taint-aware pattern pre-scan for security hotspots, with SARIF output for GitHub code scanning.
 author: Emre Sel
 branding:
   icon: shield
@@ -19,7 +19,7 @@ inputs:
     default: ""
   sarif-file:
     description: Where to write the SARIF report
-    default: codesieve.sarif
+    default: taintwise.sarif
 outputs:
   sarif-file:
     description: Path of the SARIF report
@@ -27,7 +27,7 @@ outputs:
 runs:
   using: composite
   steps:
-    - name: Run codesieve
+    - name: Run taintwise
       shell: bash
       env:
         CS_PATH: ${{ inputs.path }}
@@ -39,8 +39,8 @@ runs:
       run: |
         args=(scan "$CS_PATH" --min-severity "$CS_MIN")
         [ -n "$CS_BASELINE" ] && args+=(--baseline "$CS_BASELINE")
-        python3 -m codesieve "${args[@]}" -f sarif -o "$CS_SARIF"
-        python3 -m codesieve "${args[@]}" -f md >> "$GITHUB_STEP_SUMMARY"
+        python3 -m taintwise "${args[@]}" -f sarif -o "$CS_SARIF"
+        python3 -m taintwise "${args[@]}" -f md >> "$GITHUB_STEP_SUMMARY"
         if [ -n "$CS_FAIL_ON" ]; then
-          python3 -m codesieve "${args[@]}" --fail-on "$CS_FAIL_ON" -f text
+          python3 -m taintwise "${args[@]}" --fail-on "$CS_FAIL_ON" -f text
         fi

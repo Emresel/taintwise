@@ -1,5 +1,7 @@
 {
-  "name": "codesieve",
+  "name": "taintwise",
   "owner": { "name": "Emre Sel" },
-  "plugins": [{ "name": "codesieve", "source": "./", "description": "Security audit (SAST) skills, agents and scanner." }]
+  "plugins": [
+    { "name": "taintwise", "source": "./", "description": "SAST audit skills, scout/hunter/skeptic agents, fix skill and a stdlib-only scanner." }
+  ]
 }

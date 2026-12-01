@@ -1,0 +1,97 @@
+{
+  "category": "mobile",
+  "rules": [
+    {
+      "id": "ios-ats-disabled",
+      "title": "App Transport Security weakened",
+      "severity": "medium",
+      "confidence": "high",
+      "cwe": "CWE-319",
+      "languages": [
+        "xml"
+      ],
+      "patterns": [
+        "<key>NSAllowsArbitraryLoads(?:InWebContent|ForMedia)?</key>\\s*<true\\s*/>",
+        "<key>NSExceptionAllowsInsecureHTTPLoads</key>\\s*<true\\s*/>"
+      ],
+      "message": "ATS allows plain HTTP, exposing traffic to interception.",
+      "fix": "Remove the exception or scope it to specific non-sensitive domains.",
+      "playbook": "mobile"
+    },
+    {
+      "id": "ios-insecure-storage",
+      "title": "Secret stored in UserDefaults / weak Keychain class",
+      "severity": "medium",
+      "confidence": "low",
+      "cwe": "CWE-312",
+      "languages": [
+        "swift",
+        "other"
+      ],
+      "patterns": [
+        "(?i)UserDefaults\\b[^\\n]*\\.set\\([^\\n]*(?:token|password|secret|jwt|session|apiKey)",
+        "kSecAttrAccessibleAlways(?:ThisDeviceOnly)?\\b",
+        "(?i)@AppStorage\\(\\s*\"[^\"]*(?:token|password|secret|jwt)"
+      ],
+      "message": "Credentials in UserDefaults/AppStorage are stored in plaintext plist files and backups.",
+      "fix": "Store secrets in the Keychain with kSecAttrAccessibleWhenUnlockedThisDeviceOnly.",
+      "playbook": "mobile"
+    },
+    {
+      "id": "android-manifest-risk",
+      "title": "Risky AndroidManifest setting",
+      "severity": "medium",
+      "confidence": "medium",
+      "cwe": "CWE-926",
+      "languages": [
+        "xml"
+      ],
+      "patterns": [
+        "android:debuggable\\s*=\\s*\"true\"",
+        "android:allowBackup\\s*=\\s*\"true\"",
+        "android:usesCleartextTraffic\\s*=\\s*\"true\"",
+        "cleartextTrafficPermitted\\s*=\\s*\"true\"",
+        "<(?:activity|service|receiver|provider)\\b[^>]*android:exported\\s*=\\s*\"true\"(?![^>]*android:permission)"
+      ],
+      "message": "Debuggable/backup/cleartext flags or exported components without permissions widen the attack surface.",
+      "fix": "Disable debuggable/backup/cleartext in release; protect exported components with permissions or set exported=false.",
+      "playbook": "mobile"
+    },
+    {
+      "id": "android-webview-risk",
+      "title": "Dangerous WebView configuration",
+      "severity": "medium",
+      "confidence": "low",
+      "cwe": "CWE-749",
+      "languages": [
+        "jvm"
+      ],
+      "patterns": [
+        "\\baddJavascriptInterface\\s*\\(",
+        "setAllow(?:File|Universal|FileAccessFromFile)\\w*\\s*\\(\\s*true",
+        "\\bsetJavaScriptEnabled\\s*\\(\\s*true"
+      ],
+      "message": "WebView exposes native bridges or file access; combined with untrusted content this leads to code execution or data theft.",
+      "fix": "Load only trusted HTTPS content, avoid JS interfaces, and disable file access.",
+      "playbook": "mobile"
+    },
+    {
+      "id": "android-insecure-storage",
+      "title": "Secret in SharedPreferences / AsyncStorage",
+      "severity": "medium",
+      "confidence": "low",
+      "cwe": "CWE-312",
+      "languages": [
+        "jvm",
+        "js"
+      ],
+      "patterns": [
+        "(?i)(?:getSharedPreferences|edit\\(\\))[^\\n]*\\.putString\\([^\\n]*(?:token|password|secret|jwt|session)",
+        "(?i)AsyncStorage\\.setItem\\(\\s*[\"'`][^\"'`]*(?:token|password|secret|jwt|session)"
+      ],
+      "message": "Tokens in SharedPreferences/AsyncStorage are plaintext on disk and in backups.",
+      "fix": "Use EncryptedSharedPreferences / Android Keystore / expo-secure-store / react-native-keychain.",
+      "playbook": "mobile"
+    }
+  ]
+}

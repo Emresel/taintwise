@@ -3,9 +3,9 @@ requires = ["setuptools>=61"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "codesieve"
-version = "0.1.0"
-description = "Run your code through a security sieve: pattern pre-scan + LLM-verified SAST findings."
+name = "taintwise"
+version = "0.2.0"
+description = "Trace the taint, prove the bug: pattern pre-scan + LLM-verified SAST findings."
 readme = "README.md"
 license = { text = "MIT" }
 authors = [{ name = "Emre Sel" }]
@@ -19,13 +19,13 @@ classifiers = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/Emresel/codesieve"
+Homepage = "https://github.com/Emresel/taintwise"
 
 [project.scripts]
-codesieve = "codesieve.cli:main"
+taintwise = "taintwise.cli:main"
 
 [tool.setuptools]
-packages = ["codesieve"]
+packages = ["taintwise"]
 
 [tool.setuptools.package-data]
-codesieve = ["rules/*.json"]
+taintwise = ["rules/*.json"]

@@ -1,4 +1,4 @@
-// Intentionally vulnerable sample for codesieve tests. Do not deploy.
+// Intentionally vulnerable sample for taintwise tests. Do not deploy.
 const express = require("express");
 const { exec } = require("child_process");
 const fs = require("fs");

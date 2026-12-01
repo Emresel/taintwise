@@ -1,0 +1,156 @@
+"""Command line interface: `taintwise scan|rules|baseline`."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+from pathlib import Path
+from typing import List, Optional
+
+from . import __version__
+from .engine import SEVERITIES, load_rules, scan
+from .output import summary, to_json, to_markdown, to_sarif, to_text
+
+
+def _write(path: str, content: str) -> None:
+    p = Path(path)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(content + "\n", encoding="utf-8")
+
+
+def cmd_scan(args: argparse.Namespace) -> int:
+    rules = load_rules(args.rules or [])
+    hotspots = scan(args.path, rules, baseline=args.baseline, min_severity=args.min_severity,
+                    use_git=not args.no_git)
+    root = str(Path(args.path).resolve())
+
+    if args.out_dir:
+        _write(os.path.join(args.out_dir, "hotspots.json"), to_json(hotspots, root))
+        _write(os.path.join(args.out_dir, "hotspots.md"), to_markdown(hotspots))
+        _write(os.path.join(args.out_dir, "hotspots.sarif"), to_sarif(hotspots, rules))
+
+    renderers = {
+        "text": lambda: to_text(hotspots, color=sys.stdout.isatty() and not os.environ.get("NO_COLOR")),
+        "json": lambda: to_json(hotspots, root),
+        "sarif": lambda: to_sarif(hotspots, rules),
+        "md": lambda: to_markdown(hotspots),
+    }
+    rendered = renderers[args.format]()
+    if args.output:
+        _write(args.output, rendered)
+    elif not (args.out_dir and args.quiet):
+        print(rendered)
+
+    if args.out_dir and args.quiet:
+        s = summary(hotspots)
+        print("taintwise: %d hotspot(s) -> %s  (%s)" % (
+            len(hotspots), args.out_dir, ", ".join("%s %d" % (k, v) for k, v in s.items() if v) or "clean"))
+
+    if args.fail_on:
+        floor = SEVERITIES.index(args.fail_on)
+        if any(SEVERITIES.index(h.severity) >= floor for h in hotspots):
+            return 1
+    return 0
+
+
+def cmd_rules(args: argparse.Namespace) -> int:
+    rules = load_rules(args.rules or [])
+    if args.json:
+        print(json.dumps([{
+            "id": r.id, "title": r.title, "category": r.category, "severity": r.severity,
+            "cwe": r.cwe, "languages": r.languages,
+        } for r in rules], indent=2))
+        return 0
+    width = max(len(r.id) for r in rules)
+    for r in sorted(rules, key=lambda r: (r.category, r.id)):
+        print("%-*s  %-8s  %-8s  %-16s  %s" % (width, r.id, r.severity, r.cwe, r.category, r.title))
+    print("\n%d rules" % len(rules))
+    return 0
+
+
+def cmd_baseline(args: argparse.Namespace) -> int:
+    rules = load_rules(args.rules or [])
+    hotspots = scan(args.path, rules)
+    _write(args.output, json.dumps({
+        "tool": "taintwise",
+        "version": __version__,
+        "note": "Accepted hotspots. Remove a fingerprint to have it reported again.",
+        "fingerprints": sorted({h.fingerprint for h in hotspots}),
+    }, indent=2))
+    print("taintwise: baselined %d hotspot(s) -> %s" % (len(hotspots), args.output))
+    return 0
+
+
+def cmd_report(args: argparse.Namespace) -> int:
+    from .report import build_report
+    n, errors = build_report(args.audit_dir, args.project or "")
+    for e in errors:
+        print("taintwise: skipped " + e, file=sys.stderr)
+    print("taintwise: %d finding(s) -> %s/REPORT.md, findings.json, findings.sarif" % (n, args.audit_dir))
+    return 2 if errors and args.strict else 0
+
+
+def cmd_status(args: argparse.Namespace) -> int:
+    from .report import status
+    st = status(args.audit_dir)
+    if args.json:
+        print(json.dumps(st, indent=2))
+        return 0
+    stages = [("pre-scan", st["prescan"]), ("map", st["map"]), ("plan", st["plan"]),
+              ("scouts", st["candidates_files"]), ("hunters/skeptics", st["findings_files"]),
+              ("summary", st["summary"]), ("report", st["report"])]
+    for name, val in stages:
+        mark = "done" if val else "-"
+        if isinstance(val, int) and not isinstance(val, bool):
+            mark = "%d file(s)" % val if val else "-"
+        print("%-18s %s" % (name, mark))
+    return 0
+
+
+def build_parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(prog="taintwise", description="Trace the taint. Prove the bug.")
+    p.add_argument("--version", action="version", version="taintwise " + __version__)
+    sub = p.add_subparsers(dest="cmd", required=True)
+
+    s = sub.add_parser("scan", help="pattern pre-scan a file or directory")
+    s.add_argument("path", nargs="?", default=".")
+    s.add_argument("-f", "--format", choices=["text", "json", "sarif", "md"], default="text")
+    s.add_argument("-o", "--output", help="write the chosen format to this file")
+    s.add_argument("--out-dir", help="also write hotspots.{json,md,sarif} here (e.g. .taintwise)")
+    s.add_argument("-q", "--quiet", action="store_true", help="with --out-dir: print a one-line summary only")
+    s.add_argument("--baseline", help="baseline file; listed fingerprints are not reported")
+    s.add_argument("--min-severity", choices=SEVERITIES, default="info")
+    s.add_argument("--fail-on", choices=SEVERITIES, help="exit 1 if any hotspot is at or above this severity")
+    s.add_argument("--rules", action="append", help="extra rule file (JSON); repeatable")
+    s.add_argument("--no-git", action="store_true", help="walk the filesystem instead of honoring .gitignore")
+    s.set_defaults(func=cmd_scan)
+
+    r = sub.add_parser("rules", help="list built-in rules")
+    r.add_argument("--json", action="store_true")
+    r.add_argument("--rules", action="append")
+    r.set_defaults(func=cmd_rules)
+
+    b = sub.add_parser("baseline", help="accept current hotspots so only new ones are reported")
+    b.add_argument("path", nargs="?", default=".")
+    b.add_argument("-o", "--output", default=".taintwise-baseline.json")
+    b.add_argument("--rules", action="append")
+    b.set_defaults(func=cmd_baseline)
+
+    rp = sub.add_parser("report", help="merge verified agent findings into REPORT.md / SARIF")
+    rp.add_argument("audit_dir", nargs="?", default=".taintwise")
+    rp.add_argument("--project", help="project name for the report title")
+    rp.add_argument("--strict", action="store_true", help="exit 2 if any findings file is malformed")
+    rp.set_defaults(func=cmd_report)
+
+    st = sub.add_parser("status", help="show which audit stages exist (for resuming)")
+    st.add_argument("audit_dir", nargs="?", default=".taintwise")
+    st.add_argument("--json", action="store_true")
+    st.set_defaults(func=cmd_status)
+    return p
+
+
+def main(argv: Optional[List[str]] = None) -> int:
+    args = build_parser().parse_args(argv)
+    return args.func(args)

@@ -1,5 +1,5 @@
 <?php
-// Intentionally vulnerable sample for codesieve tests. Do not deploy.
+// Intentionally vulnerable sample for taintwise tests. Do not deploy.
 $id = $_GET['id'];
 $query = "SELECT * FROM users WHERE id = " . $id;
 $sql = "SELECT * FROM users WHERE name = '$_GET[name]'";
