@@ -1,7 +1,3 @@
-<p align="center">
-  <img src="assets/icon.png" width="96" alt="taintwise logo">
-</p>
-
 <h1 align="center">taintwise</h1>
 
 <p align="center"><b>Trace the taint. Prove the bug.</b><br>
