@@ -131,6 +131,9 @@ taintwise scan .
 - [Running reviews and reading the report](docs/audit.md)
 - [Scanner, CI and configuration](docs/scanner.md)
 - [Example report](docs/example-report.md)
+- [Design and architecture decisions](docs/design.md)
+- [Case study: first real-world review](docs/case-study.md)
+- [Roadmap](docs/roadmap.md)
 - [Contributing](CONTRIBUTING.md) · [Security policy](SECURITY.md) · [Changelog](CHANGELOG.md)
 
 ## License

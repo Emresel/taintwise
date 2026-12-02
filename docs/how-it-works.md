@@ -5,7 +5,7 @@ project, so a stopped review can continue where it left off.
 
 | Stage | Who does it | What happens | Output |
 |---|---|---|---|
-| 1. Pre-scan | Scanner (no AI) | 57 pattern rules flag places worth a look | `hotspots.json` |
+| 1. Pre-scan | Scanner (no AI) | 58 pattern rules flag places worth a look | `hotspots.json` |
 | 2. Map | Your agent | Lists the tech stack, every entry point (routes, jobs, webhooks), how login and permissions work, and where sensitive data lives | `map.md` |
 | 3. Plan | Your agent | Picks the relevant checks out of 28 and records why the others are skipped | `plan.json` |
 | 4. Scout | Helper agents, in parallel | Find every code location that could be relevant to each check | `candidates/` |
