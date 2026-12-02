@@ -24,6 +24,42 @@ jobs:
           python-version: ${{ matrix.python }}
       - run: python -m unittest discover -s tests -t . -v
       - run: bash -n install.sh
+  package:
+    # Build the wheel, install it like a user would, and run `taintwise init`.
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: python -m pip install build
+      - run: python -m build --wheel --outdir dist
+      - shell: bash
+        run: |
+          python -m venv /tmp/venv || python -m venv venv
+          VENV=$( [ -d /tmp/venv ] && echo /tmp/venv || echo venv )
+          BIN=$( [ -d "$VENV/Scripts" ] && echo "$VENV/Scripts" || echo "$VENV/bin" )
+          "$BIN/python" -m pip install dist/*.whl
+          mkdir proj && cd proj && git init -q
+          "$BIN/taintwise" init
+          test -f .claude/skills/taintwise-audit/SKILL.md
+          test -f .agents/skills/taintwise-audit/playbooks/sqli.md
+          test -f .claude/agents/taintwise-skeptic.md
+          test -f AGENTS.md
+          grep -qx '.taintwise/' .git/info/exclude
+          PYTHONPATH=.claude python -m taintwise rules > /dev/null
+          "$BIN/taintwise" scan ../tests/fixtures/vulnapp --no-git --min-severity critical
+  benchmark-prescan:
+    # The pattern scanner alone must keep finding the benchmark's pattern-detectable issues.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: python3 -m taintwise scan benchmark/shopapi --no-git -f json -o /tmp/h.json
+      - run: python3 -c "import json; ids={h['rule_id'] for h in json.load(open('/tmp/h.json'))['hotspots']}; need={'ssrf-request-from-input','mass-assignment','ai-reviewer-injection'}; assert need <= ids, need - ids"
   self-scan:
     runs-on: ubuntu-latest
     permissions:

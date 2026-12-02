@@ -71,6 +71,8 @@ class TestRules(unittest.TestCase):
             ("android/AndroidManifest.xml", "android-manifest-risk"),
             ("android/WebActivity.java", "android-webview-risk"),
             ("android/WebActivity.java", "log-injection"),
+            ("billing.py", "ai-reviewer-injection"),
+            ("billing.py", "cmdi-shell-exec"),
         }
         missing = expected - found
         self.assertFalse(missing, "missed: %s" % sorted(missing))
@@ -88,6 +90,13 @@ class TestRules(unittest.TestCase):
                             warnings.simplefilter("error")
                             re.compile(p, re.MULTILINE)
                         self.assertFalse("(?i)" in p[1:], "%s: move (?i) to the start or use (?i:...)" % r["id"])
+
+    def test_agents_and_skills_treat_repo_content_as_untrusted(self):
+        files = list((ROOT / "agents").glob("taintwise-*.md")) + [
+            ROOT / "skills" / "taintwise-audit" / "SKILL.md", ROOT / "skills" / "taintwise-fix" / "SKILL.md"]
+        self.assertEqual(len(files), 5)
+        for f in files:
+            self.assertIn("## Untrusted input", f.read_text(), f.name)
 
     def test_every_rule_routes_to_existing_playbook(self):
         for r in RULES:
@@ -151,6 +160,29 @@ class TestEngineFeatures(unittest.TestCase):
         self.assertEqual(len(run["results"]), len(found))
         for r in run["results"]:
             self.assertEqual(run["tool"]["driver"]["rules"][r["ruleIndex"]]["id"], r["ruleId"])
+
+
+class TestInit(unittest.TestCase):
+    def test_init_installs_skills_agents_engine(self):
+        import subprocess
+        from taintwise.installer import init
+        tmp = Path(tempfile.mkdtemp())
+        try:
+            subprocess.run(["git", "init", "-q", str(tmp)], check=True)
+            (tmp / "AGENTS.md").write_text("# Existing rules\n")
+            self.assertEqual(init(str(tmp)), 0)
+            for base in (".claude", ".agents"):
+                self.assertTrue((tmp / base / "skills" / "taintwise-audit" / "playbooks" / "sqli.md").is_file())
+                self.assertTrue((tmp / base / "skills" / "taintwise-fix" / "SKILL.md").is_file())
+                self.assertTrue((tmp / base / "agents" / "taintwise-hunter.md").is_file())
+                self.assertTrue((tmp / base / "taintwise" / "rules" / "web.json").is_file())
+            agents = (tmp / "AGENTS.md").read_text()
+            self.assertTrue(agents.startswith("# Existing rules") and "taintwise" in agents)
+            self.assertIn(".taintwise/", (tmp / ".git" / "info" / "exclude").read_text())
+            self.assertEqual(init(str(tmp), "claude"), 0)  # idempotent re-run
+            self.assertEqual((tmp / "AGENTS.md").read_text().count("taintwise security audit"), 1)
+        finally:
+            shutil.rmtree(tmp)
 
 
 class TestReport(unittest.TestCase):

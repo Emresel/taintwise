@@ -12,6 +12,10 @@ on real issues instead of noise.
 - **Produces a report you can hand to anyone** — Markdown for people, SARIF for tools.
 - **Free and open source** (MIT). No account, no telemetry.
 
+> **Status: beta.** taintwise is tested end to end with Claude Code. Other agents
+> load the same instructions through `AGENTS.md` but have not been tested yet —
+> [reports are welcome](https://github.com/Emresel/taintwise/issues/new/choose).
+
 ## Get started
 
 **Claude Code** — run these two commands inside Claude Code:
@@ -27,10 +31,17 @@ Then open your project and run:
 /taintwise:scan
 ```
 
-**Other agents (Codex, Cursor, OpenCode, …)** — install into your project:
+**Other agents (Codex, Cursor, OpenCode, …), or Claude Code without the plugin** —
+install the tool once, then add it to each project (works on macOS, Linux and
+Windows; needs Python 3.9+):
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/Emresel/taintwise/main/install.sh | bash -s -- /path/to/your/project
+pipx install git+https://github.com/Emresel/taintwise
+```
+
+```bash
+cd /path/to/your/project
+taintwise init
 ```
 
 Then ask your agent: *"run a taintwise security audit"*.

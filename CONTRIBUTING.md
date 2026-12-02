@@ -46,3 +46,14 @@ testable. Describe changes in the PR with an example of the behaviour before/aft
 - Do not commit real secrets, even "expired" ones. Build key-shaped test strings at
   runtime if you need them (see `test_secret_redacted`).
 - By contributing you agree that your contribution is licensed under the MIT License.
+
+## Releasing (maintainers)
+
+1. Update `version` in `pyproject.toml`, `taintwise/__init__.py` and
+   `.claude-plugin/plugin.json`, and add a section to `CHANGELOG.md`.
+2. Commit, tag `vX.Y.Z`, push the tag, and publish a GitHub release for it.
+3. The `release` workflow builds the package and publishes it to PyPI.
+
+One-time PyPI setup: on pypi.org, add a *trusted publisher* (GitHub) for
+`Emresel/taintwise`, workflow `release.yml`, environment `pypi`. No API token is stored
+in the repository.

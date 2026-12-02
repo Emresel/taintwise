@@ -4,6 +4,24 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- `taintwise init`: cross-platform installer for the review skills (macOS, Linux,
+  Windows); skills and agents ship inside the Python package.
+- Prompt-injection hardening: every agent and skill treats repository content as
+  untrusted data, writes only to `.taintwise/`, and runs read-only shell commands.
+- Scanner rule `ai-reviewer-injection` for text aimed at AI reviewers.
+- `benchmark/`: an app with 11 known vulnerabilities, 6 decoys and a prompt-injection
+  canary, plus `benchmark/score.py`.
+- CI: wheel build + `taintwise init` on Linux and Windows; PyPI release workflow
+  (trusted publishing).
+
+### Changed
+- Installers keep `.taintwise/` out of git via `.git/info/exclude` instead of editing
+  `.gitignore`.
+- README: beta status and tested-agent support stated explicitly.
+
 ## [0.2.0] — 2026-12-02
 
 First public release.

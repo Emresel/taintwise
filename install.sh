@@ -64,9 +64,13 @@ if [ "$MODE" != "--claude" ]; then
   fi
 fi
 
-if [ -f "$TARGET/.gitignore" ] && ! grep -qx '.taintwise/' "$TARGET/.gitignore"; then
-  printf '\n.taintwise/\n' >> "$TARGET/.gitignore"
-  echo "  added .taintwise/ to .gitignore"
+if GIT_DIR=$(git -C "$TARGET" rev-parse --git-dir 2>/dev/null); then
+  case "$GIT_DIR" in /*) ;; *) GIT_DIR="$TARGET/$GIT_DIR" ;; esac
+  mkdir -p "$GIT_DIR/info"
+  if ! grep -qx '.taintwise/' "$GIT_DIR/info/exclude" 2>/dev/null; then
+    echo '.taintwise/' >> "$GIT_DIR/info/exclude"
+    echo "  ignored .taintwise/ (in .git/info/exclude)"
+  fi
 fi
 
 cat <<MSG

@@ -109,6 +109,11 @@ def cmd_status(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_init(args: argparse.Namespace) -> int:
+    from .installer import init
+    return init(args.path, "claude" if args.claude else "agents" if args.agents else None)
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="taintwise", description="Trace the taint. Prove the bug.")
     p.add_argument("--version", action="version", version="taintwise " + __version__)
@@ -143,6 +148,13 @@ def build_parser() -> argparse.ArgumentParser:
     rp.add_argument("--project", help="project name for the report title")
     rp.add_argument("--strict", action="store_true", help="exit 2 if any findings file is malformed")
     rp.set_defaults(func=cmd_report)
+
+    it = sub.add_parser("init", help="install the review skills into a project")
+    it.add_argument("path", nargs="?", default=".")
+    grp = it.add_mutually_exclusive_group()
+    grp.add_argument("--claude", action="store_true", help="only .claude/ (Claude Code)")
+    grp.add_argument("--agents", action="store_true", help="only .agents/ + AGENTS.md (other agents)")
+    it.set_defaults(func=cmd_init)
 
     st = sub.add_parser("status", help="show which audit stages exist (for resuming)")
     st.add_argument("audit_dir", nargs="?", default=".taintwise")

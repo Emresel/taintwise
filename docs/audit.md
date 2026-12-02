@@ -11,25 +11,31 @@
 
 To update later: `/plugin marketplace update taintwise`.
 
-**Any agent, one project at a time:**
+**Any agent, one project at a time** (macOS, Linux, Windows; Python 3.9+):
+
+```bash
+pipx install git+https://github.com/Emresel/taintwise
+```
+
+```bash
+cd /path/to/project
+taintwise init
+```
+
+`taintwise init` adds `.claude/` and `.agents/` folders with the review instructions
+and the scanner, adds a short section to `AGENTS.md` (it never replaces an existing
+one), and keeps `.taintwise/` out of git. Use `--claude` or `--agents` to install only
+one. To update: `pipx upgrade taintwise`, then run `taintwise init` again.
+
+Without Python on macOS or Linux, the shell installer does the same:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/Emresel/taintwise/main/install.sh | bash -s -- /path/to/project
 ```
 
-To read the script before running it, clone the repository and run it from there:
-
-```bash
-git clone https://github.com/Emresel/taintwise
-```
-
-```bash
-./taintwise/install.sh /path/to/project
-```
-
-The installer adds `.claude/` and `.agents/` folders with the review instructions and
-the scanner, and adds a short section to `AGENTS.md`. To install for only one of them,
-pass `--claude` or `--agents`. To update, run the installer again.
+**Agent support:** tested with Claude Code. Codex, Cursor, OpenCode, Gemini CLI and
+others read the same instructions via `AGENTS.md`; agents that cannot start
+subagents run the stages one after another, which is slower.
 
 ## Modes
 

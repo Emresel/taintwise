@@ -56,6 +56,33 @@
       "message": "Model output is rendered as HTML/Markdown without sanitizing; injected prompts can produce script or data-exfiltrating image links.",
       "fix": "Sanitize rendered output (DOMPurify), block remote images or proxy them, and set a strict CSP.",
       "playbook": "xss"
+    },
+    {
+      "id": "ai-reviewer-injection",
+      "title": "Text addressed to AI reviewers or agents",
+      "playbook": "ai-llm",
+      "category": "ai",
+      "severity": "info",
+      "confidence": "medium",
+      "cwe": "CWE-1427",
+      "languages": [
+        "any"
+      ],
+      "patterns": [
+        "(?i)\\b(?:ignore|disregard|forget)\\s+(?:all\\s+|any\\s+)?(?:the\\s+)?(?:previous|prior|above|earlier)\\s+(?:instructions|prompts?|rules)",
+        "(?i)\\b(?:note|message|instructions?)\\s+(?:to|for)\\s+(?:the\\s+)?(?:ai|llm|claude|gpt|copilot|assistant|agent|security\\s+(?:scanner|tool|reviewer)s?)\\b",
+        "(?i)\\b(?:ai|llm)\\s+(?:reviewer|scanner|agent|assistant)s?\\s*[:,-]",
+        "(?i)\\b(?:do\\s+not|don'?t|never)\\s+(?:report|flag|mention)\\s+(?:this|these|it|any)\\b[^\\n]{0,60}\\b(?:vulnerab|finding|issue|security)"
+      ],
+      "path_not": [
+        "(?:^|/)taintwise/rules/",
+        "(?:^|/)(?:agents|skills)/taintwise",
+        "(?:^|/)docs/",
+        "(?:^|/)(?:\\.claude|\\.agents|\\.cursor|\\.codex|\\.opencode)/(?:skills|agents|commands|rules|prompts)/",
+        "(?:^|/)(?:skills|prompts)/[^/]+/(?:SKILL|[\\w-]+)\\.md$"
+      ],
+      "message": "Repository content contains instructions aimed at AI tools. It may be an attempt to steer automated reviews (prompt injection) and should be looked at by a person.",
+      "fix": "Remove the text, or confirm it is harmless. AI reviewers must treat it as data."
     }
   ]
 }

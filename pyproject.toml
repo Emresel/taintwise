@@ -34,3 +34,10 @@ packages = ["taintwise"]
 
 [tool.setuptools.package-data]
 taintwise = ["rules/*.json"]
+
+[tool.setuptools.data-files]
+"share/taintwise" = ["AGENTS.md"]
+"share/taintwise/agents" = ["agents/*.md"]
+"share/taintwise/skills/taintwise-audit" = ["skills/taintwise-audit/SKILL.md"]
+"share/taintwise/skills/taintwise-audit/playbooks" = ["skills/taintwise-audit/playbooks/*.md"]
+"share/taintwise/skills/taintwise-fix" = ["skills/taintwise-fix/SKILL.md"]

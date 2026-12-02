@@ -33,6 +33,7 @@ PYTHONPATH=/path/to/taintwise python3 -m taintwise scan .
 | `taintwise rules` | List all rules |
 | `taintwise status` | Show how far a review has progressed |
 | `taintwise report .taintwise` | Rebuild the review report from its data |
+| `taintwise init` | Add the AI review to a project (see [Running reviews](audit.md)) |
 
 Exit codes: `0` success · `1` `--fail-on` threshold reached · `2` invalid review data
 (`report --strict`).
