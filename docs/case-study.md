@@ -75,5 +75,7 @@ without evidence were deferred and given to one sweeper agent (smaller model,
 | New findings | 4 | **The reward-abuse issue that had been missed** (confirmed, low); a verification-approval timing gap that the earlier tool had also listed for review; an ordering duplicate of an existing finding; an info-level crash-consistency note |
 | Escalated to a full trace | 0 | |
 
-Both issues that only the other tool had reported are now covered, at a fraction of
-the cost of tracing every candidate in full.
+The finding the comparison showed taintwise missing is now covered, plus one item the
+other tool had listed for manual review, at a fraction of the cost of tracing every
+candidate in full. (Sweep findings go through the skeptic pass in a normal run; this
+follow-up was a targeted re-check and skipped it.)
