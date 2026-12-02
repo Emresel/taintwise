@@ -216,14 +216,14 @@ jobs:
       contents: read
       security-events: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: Emresel/taintwise@v0.2.0
         id: taintwise
         with:
           fail-on: high                         # optional: fail the job
           # min-severity: low                   # default
           # baseline: .taintwise-baseline.json  # optional: only new hotspots fail
-      - uses: github/codeql-action/upload-sarif@v3
+      - uses: github/codeql-action/upload-sarif@v4
         if: always()
         with:
           sarif_file: ${{ steps.taintwise.outputs.sarif-file }}

@@ -75,6 +75,20 @@ class TestRules(unittest.TestCase):
         missing = expected - found
         self.assertFalse(missing, "missed: %s" % sorted(missing))
 
+    def test_rule_regexes_portable(self):
+        # Python 3.11+ rejects global inline flags that are not at the start of a
+        # pattern; older versions only warn. Fail on every version.
+        import re
+        import warnings
+        for f in sorted((ROOT / "taintwise" / "rules").glob("*.json")):
+            for r in json.loads(f.read_text())["rules"]:
+                for key in ("patterns", "not_patterns", "path_not"):
+                    for p in r.get(key, []):
+                        with warnings.catch_warnings():
+                            warnings.simplefilter("error")
+                            re.compile(p, re.MULTILINE)
+                        self.assertFalse("(?i)" in p[1:], "%s: move (?i) to the start or use (?i:...)" % r["id"])
+
     def test_every_rule_routes_to_existing_playbook(self):
         for r in RULES:
             self.assertTrue(r.playbook, r.id)
