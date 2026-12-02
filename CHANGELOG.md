@@ -4,7 +4,7 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
-## [0.2.0] — 2026-12-01
+## [0.2.0] — 2026-12-02
 
 First public release.
 
@@ -23,3 +23,5 @@ First public release.
 - Claude Code plugin + marketplace manifests, `/taintwise:scan` and `/taintwise:fix`.
 - `install.sh` for per-project installs (Claude Code and `AGENTS.md`-aware agents).
 - GitHub Action with SARIF output and job summary.
+
+[0.2.0]: https://github.com/Emresel/taintwise/releases/tag/v0.2.0
