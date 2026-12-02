@@ -7,10 +7,16 @@ permissions:
   contents: read
 jobs:
   test:
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os }}
     strategy:
+      fail-fast: false
       matrix:
-        python: ["3.9", "3.12"]
+        include:
+          # 3.9 is macOS's system Python; newer runner images no longer ship it.
+          - { python: "3.9", os: ubuntu-24.04 }
+          - { python: "3.12", os: ubuntu-latest }
+          - { python: "3.14", os: ubuntu-latest }
+          - { python: "3.9", os: macos-latest }
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
