@@ -15,6 +15,5 @@
     "audit",
     "taint-analysis",
     "sarif"
-  ],
-  "icon": "assets/icon.png"
+  ]
 }
