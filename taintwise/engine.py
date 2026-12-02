@@ -86,12 +86,12 @@ class Rule:
     confidence: str
     cwe: str
     languages: List[str]
-    patterns: List["re.Pattern[str]"]
+    patterns: List[re.Pattern[str]]
     message: str
     fix: str = ""
     playbook: str = ""
-    not_patterns: List["re.Pattern[str]"] = field(default_factory=list)
-    path_not: List["re.Pattern[str]"] = field(default_factory=list)
+    not_patterns: List[re.Pattern[str]] = field(default_factory=list)
+    path_not: List[re.Pattern[str]] = field(default_factory=list)
     redact: bool = False
 
     def applies_to(self, lang: str) -> bool:
@@ -126,13 +126,13 @@ def _expand_langs(langs: Iterable[str]) -> List[str]:
     return out
 
 
-def _compile(patterns: Sequence[str], rule_id: str) -> List["re.Pattern[str]"]:
+def _compile(patterns: Sequence[str], rule_id: str) -> List[re.Pattern[str]]:
     compiled = []
     for p in patterns:
         try:
             compiled.append(re.compile(p, re.MULTILINE))
         except re.error as exc:  # pragma: no cover - guarded by tests
-            raise ValueError("rule %s: bad regex %r: %s" % (rule_id, p, exc))
+            raise ValueError("rule %s: bad regex %r: %s" % (rule_id, p, exc)) from exc
     return compiled
 
 
@@ -181,10 +181,7 @@ def load_ignore(root: Path) -> List[str]:
 
 
 def _ignored(rel: str, globs: Sequence[str]) -> bool:
-    for g in globs:
-        if fnmatch.fnmatch(rel, g) or fnmatch.fnmatch(rel, g + "/*") or rel.startswith(g + "/"):
-            return True
-    return False
+    return any(fnmatch.fnmatch(rel, g) or fnmatch.fnmatch(rel, g + "/*") or rel.startswith(g + "/") for g in globs)
 
 
 def _skippable_name(name: str) -> bool:
@@ -244,7 +241,7 @@ def _read_text(path: Path) -> Optional[str]:
 
 
 def _redact(text: str) -> str:
-    def mask(m: "re.Match[str]") -> str:
+    def mask(m: re.Match[str]) -> str:
         s = m.group(0)
         return s[:4] + "*" * max(0, len(s) - 4) if len(s) > 8 else "****"
     return re.sub(r"[A-Za-z0-9_\-+/=]{12,}", mask, text)

@@ -48,7 +48,8 @@ def _install_into(base: Path, assets: Path) -> None:
     _copy_engine(base / "taintwise")
 
 
-def _exclude_output(target: Path) -> Optional[str]:
+def exclude_from_git(target: Path) -> Optional[str]:
+    """Add `.taintwise/` to the repository's local exclude file (never touches tracked files)."""
     try:
         git_dir = subprocess.run(["git", "-C", str(target), "rev-parse", "--git-dir"],
                                  stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, check=True,
@@ -91,7 +92,7 @@ def init(target: str = ".", only: Optional[str] = None) -> int:
                 fh.write("\n" + section)
             print("  updated    AGENTS.md (appended a taintwise section)")
 
-    excluded = _exclude_output(root)
+    excluded = exclude_from_git(root)
     if excluded:
         print("  ignored    .taintwise/ (in .git/info/exclude)")
 

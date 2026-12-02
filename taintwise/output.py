@@ -41,7 +41,8 @@ def to_text(hotspots: Sequence[Hotspot], color: bool = True) -> str:
         out.append("    " + h.snippet)
     s = summary(hotspots)
     out.append("")
-    out.append("%d hotspot(s)%s" % (len(hotspots), (": " + ", ".join("%s %d" % (k, v) for k, v in s.items() if v)) if hotspots else " — clean"))
+    counts = ", ".join("%s %d" % (k, v) for k, v in s.items() if v)
+    out.append("%d hotspot(s)%s" % (len(hotspots), (": " + counts) if hotspots else " — clean"))
     return "\n".join(out)
 
 

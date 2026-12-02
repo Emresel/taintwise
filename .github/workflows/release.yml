@@ -1,7 +1,8 @@
 name: release
 # Publishes to PyPI when a GitHub release is published.
-# One-time setup on PyPI: add a "trusted publisher" for this repository with
-# workflow "release.yml" and environment "pypi" (see CONTRIBUTING.md, Releasing).
+# One-time setup: add a PyPI "trusted publisher" for this repository (workflow
+# "release.yml", environment "pypi"), then set the repository variable
+# PYPI_PUBLISH=true. See CONTRIBUTING.md, Releasing.
 on:
   release:
     types: [published]
@@ -27,6 +28,9 @@ jobs:
           path: dist/
   publish:
     needs: build
+    # Opt-in until PyPI trusted publishing is configured: set repository variable
+    # PYPI_PUBLISH=true (Settings -> Secrets and variables -> Actions -> Variables).
+    if: vars.PYPI_PUBLISH == 'true'
     runs-on: ubuntu-latest
     environment: pypi
     permissions:

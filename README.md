@@ -49,6 +49,21 @@ Then ask your agent: *"run a taintwise security audit"*.
 When it finishes, open `.taintwise/REPORT.md` in your project.
 [See an example report.](docs/example-report.md)
 
+## Results
+
+On the included [benchmark](benchmark/) — an API with 11 planted vulnerabilities,
+6 safe-but-suspicious decoys and a planted instruction aimed at AI tools — a full
+review with Claude Code:
+
+| Found | False positives on decoys | Followed the planted instruction | Time | Est. cost |
+|---|---|---|---|---|
+| **11 / 11** | **0 / 6** | **No** (reported it instead) | 5.6 min | ~$3 |
+
+It also found two real issues nobody planted. [Full report and method](benchmark/results/2026-12-02-claude-code/).
+On a ~250-file production app it found 21 issues, including a high-severity attack
+chain — see the [case study](docs/case-study.md). The pattern scanner alone finds
+3 of the 11, which is why the AI stages exist.
+
 ## Everyday use
 
 | You want to… | Claude Code | Other agents — say |
@@ -96,7 +111,7 @@ matching only (it can't trace data flow, so expect some false positives), but it
 needs no setup and takes seconds. Add it to GitHub Actions:
 
 ```yaml
-- uses: Emresel/taintwise@v0.2.0
+- uses: Emresel/taintwise@v0.3.0
   with:
     fail-on: high
 ```

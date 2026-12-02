@@ -27,6 +27,9 @@ def cmd_scan(args: argparse.Namespace) -> int:
     root = str(Path(args.path).resolve())
 
     if args.out_dir:
+        if os.path.basename(os.path.normpath(args.out_dir)) == ".taintwise":
+            from .installer import exclude_from_git
+            exclude_from_git(Path(args.out_dir).resolve().parent)
         _write(os.path.join(args.out_dir, "hotspots.json"), to_json(hotspots, root))
         _write(os.path.join(args.out_dir, "hotspots.md"), to_markdown(hotspots))
         _write(os.path.join(args.out_dir, "hotspots.sarif"), to_sarif(hotspots, rules))

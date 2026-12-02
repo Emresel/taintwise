@@ -16,6 +16,7 @@ No dependencies are needed beyond Python 3.9+.
 git clone https://github.com/Emresel/taintwise && cd taintwise
 python3 -m unittest discover -s tests -t . -v
 python3 -m taintwise scan .          # the repo must stay clean
+ruff check .                         # lint (pip install ruff)
 claude plugin validate .             # if you have Claude Code
 ```
 
@@ -55,5 +56,6 @@ testable. Describe changes in the PR with an example of the behaviour before/aft
 3. The `release` workflow builds the package and publishes it to PyPI.
 
 One-time PyPI setup: on pypi.org, add a *trusted publisher* (GitHub) for
-`Emresel/taintwise`, workflow `release.yml`, environment `pypi`. No API token is stored
-in the repository.
+`Emresel/taintwise`, workflow `release.yml`, environment `pypi`, then set the
+repository variable `PYPI_PUBLISH=true`. Until then releases build the package but
+skip publishing. No API token is stored in the repository.

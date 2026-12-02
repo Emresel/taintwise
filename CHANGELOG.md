@@ -4,7 +4,7 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.3.0] — 2026-12-02
 
 ### Added
 - `taintwise init`: cross-platform installer for the review skills (macOS, Linux,
@@ -14,13 +14,20 @@ All notable changes to this project are documented here. The format follows
 - Scanner rule `ai-reviewer-injection` for text aimed at AI reviewers.
 - `benchmark/`: an app with 11 known vulnerabilities, 6 decoys and a prompt-injection
   canary, plus `benchmark/score.py`.
-- CI: wheel build + `taintwise init` on Linux and Windows; PyPI release workflow
-  (trusted publishing).
+- CI: wheel build + `taintwise init` on Linux and Windows; lint (ruff); PyPI release
+  workflow (trusted publishing, opt-in).
+- First end-to-end benchmark run with Claude Code: 11/11 known vulnerabilities, 0/6
+  decoy false positives, prompt-injection canary ignored
+  ([results](benchmark/results/2026-12-02-claude-code/)).
+- Docs: design rationale, anonymized real-world case study, roadmap.
 
 ### Changed
 - Installers keep `.taintwise/` out of git via `.git/info/exclude` instead of editing
   `.gitignore`.
-- README: beta status and tested-agent support stated explicitly.
+- The scanner adds `.taintwise/` to `.git/info/exclude` itself during `scan --out-dir`,
+  so reviews never leave untracked output even when the agent may not write there.
+- Benchmark scorer requires the matching check type, not just the location.
+- README: beta status, tested-agent support and benchmark results stated explicitly.
 
 ## [0.2.0] — 2026-12-02
 
@@ -42,4 +49,5 @@ First public release.
 - `install.sh` for per-project installs (Claude Code and `AGENTS.md`-aware agents).
 - GitHub Action with SARIF output and job summary.
 
+[0.3.0]: https://github.com/Emresel/taintwise/releases/tag/v0.3.0
 [0.2.0]: https://github.com/Emresel/taintwise/releases/tag/v0.2.0

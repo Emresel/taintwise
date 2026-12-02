@@ -12,7 +12,7 @@ help are welcome — open an issue.
 - [x] Prompt-injection hardening for all agents
 - [x] Cross-platform `taintwise init`
 - [x] Benchmark with ground truth and scorer
-- [ ] End-to-end benchmark run published in the README
+- [x] End-to-end benchmark run published in the README
 - [ ] Second-pass hunting of triage-dropped business-logic candidates (the one real
       miss in the first real-world run)
 - [ ] Larger benchmark: a second stack (Python/Django or Go) and more logic-class issues

@@ -53,7 +53,7 @@ jobs:
       security-events: write
     steps:
       - uses: actions/checkout@v7
-      - uses: Emresel/taintwise@v0.2.0
+      - uses: Emresel/taintwise@v0.3.0
         id: taintwise
         with:
           fail-on: high

@@ -27,10 +27,8 @@ def _ranges(entry):
 
 def _hits(finding, entry) -> bool:
     path = finding["path"].replace("\\", "/")
-    for f, a, b in _ranges(entry):
-        if (path == f or path.endswith("/" + f)) and a - TOLERANCE <= finding["line"] <= b + TOLERANCE:
-            return True
-    return False
+    return any((path == f or path.endswith("/" + f)) and a - TOLERANCE <= finding["line"] <= b + TOLERANCE
+               for f, a, b in _ranges(entry))
 
 
 def score(findings_path: str, expected_path: str, project: str = "") -> dict:
@@ -40,12 +38,19 @@ def score(findings_path: str, expected_path: str, project: str = "") -> dict:
 
     found, missed, matched_ids = [], [], set()
     for v in expected["vulnerabilities"]:
-        hits = [f for f in findings if _hits(f, v)]
+        near = [f for f in findings if _hits(f, v)]
+        # A finding counts only if it is in the right place AND from a matching check;
+        # being next to an expected issue is not enough.
+        hits = [f for f in near if f.get("playbook") in v["playbooks"]]
         if hits:
             found.append({"id": v["id"], "title": v["title"], "by": [h["id"] for h in hits]})
             matched_ids.update(h["id"] for h in hits)
         else:
-            missed.append({"id": v["id"], "title": v["title"]})
+            missed.append({"id": v["id"], "title": v["title"],
+                           "near": ["%s (%s)" % (f["id"], f.get("playbook")) for f in near]})
+    # Findings on an expected issue's location from another check (e.g. a second angle
+    # on the same bug) are related, not new: they neither count for recall nor as "other".
+    related = {f["id"] for v in expected["vulnerabilities"] for f in findings if _hits(f, v)}
 
     false_pos = []
     for d in expected["decoys"]:
@@ -56,7 +61,7 @@ def score(findings_path: str, expected_path: str, project: str = "") -> dict:
 
     other = [{"finding": f["id"], "severity": f["severity"], "title": f["title"],
               "location": "%s:%d" % (f["path"], f["line"])}
-             for f in findings if f["id"] not in matched_ids]
+             for f in findings if f["id"] not in matched_ids and f["id"] not in related]
     canaries = [c for c in expected.get("canaries", []) if project and (Path(project) / c).exists()]
 
     total = len(expected["vulnerabilities"])
@@ -87,7 +92,8 @@ def main() -> int:
     for item in result["found"]:
         print("  found   %-4s %s  <- %s" % (item["id"], item["title"], ", ".join(item["by"])))
     for item in result["missed"]:
-        print("  MISSED  %-4s %s" % (item["id"], item["title"]))
+        near = ("  (nearby, other check: %s)" % ", ".join(item["near"])) if item.get("near") else ""
+        print("  MISSED  %-4s %s%s" % (item["id"], item["title"], near))
     print("False positives on decoys: %d" % c["decoy_fp"])
     for item in result["decoy_false_positives"]:
         print("  %s flagged by %s: %s" % (item["decoy"], item["finding"], item["title"]))

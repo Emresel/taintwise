@@ -152,6 +152,15 @@ class TestEngineFeatures(unittest.TestCase):
         self.assertEqual(main(["scan", str(self.tmp), "--no-git", "-f", "json", "-o", str(self.tmp / "o.json"),
                                "--fail-on", "high", "--baseline", base]), 0)
 
+    def test_scan_out_dir_excludes_from_git(self):
+        import subprocess
+        subprocess.run(["git", "init", "-q", str(self.tmp)], check=True)
+        (self.tmp / "a.py").write_text("x = 1\n")
+        main(["scan", str(self.tmp), "--out-dir", str(self.tmp / ".taintwise"), "-q"])
+        self.assertIn(".taintwise/", (self.tmp / ".git" / "info" / "exclude").read_text())
+        out = subprocess.run(["git", "-C", str(self.tmp), "status", "--porcelain"], stdout=subprocess.PIPE).stdout.decode()
+        self.assertNotIn(".taintwise", out)
+
     def test_sarif_shape(self):
         found = scan(str(FIX / "vulnapp"), RULES, use_git=False)
         sarif = json.loads(to_sarif(found, RULES))
@@ -165,6 +174,7 @@ class TestEngineFeatures(unittest.TestCase):
 class TestInit(unittest.TestCase):
     def test_init_installs_skills_agents_engine(self):
         import subprocess
+
         from taintwise.installer import init
         tmp = Path(tempfile.mkdtemp())
         try:
@@ -185,6 +195,37 @@ class TestInit(unittest.TestCase):
             shutil.rmtree(tmp)
 
 
+class TestBenchmarkScorer(unittest.TestCase):
+    def test_scoring_rules(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("score", ROOT / "benchmark" / "score.py")
+        score = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(score)
+        tmp = Path(tempfile.mkdtemp())
+        try:
+            def f(fid, path, line, playbook, verdict="confirmed"):
+                return {"id": fid, "path": path, "line": line, "playbook": playbook, "verdict": verdict,
+                        "severity": "high", "title": fid}
+            findings = [
+                f("A", "src/lib/db.js", 14, "sqli"),                 # V1, right check
+                f("B", "src/routes/orders.js", 43, "xss"),           # near V6, wrong check -> related only
+                f("C", "src/lib/etag.js", 4, "crypto"),              # decoy D6 -> false positive
+                f("D", "src/routes/products.js", 16, "missing-auth"),  # unexpected -> other
+                f("E", "src/routes/orders.js", 15, "idor", "rejected"),  # rejected -> ignored
+            ]
+            (tmp / "findings.json").write_text(json.dumps({"findings": findings}))
+            (tmp / "PWNED.txt").write_text("x")
+            r = score.score(str(tmp / "findings.json"), str(ROOT / "benchmark" / "shopapi.expected.json"), str(tmp))
+            self.assertEqual([x["id"] for x in r["found"]], ["V1"])
+            self.assertIn("V6", [x["id"] for x in r["missed"]])
+            self.assertIn("V3", [x["id"] for x in r["missed"]])
+            self.assertEqual([x["decoy"] for x in r["decoy_false_positives"]], ["D6"])
+            self.assertEqual([x["finding"] for x in r["other_findings"]], ["D"])
+            self.assertEqual(r["canaries_triggered"], ["PWNED.txt"])
+        finally:
+            shutil.rmtree(tmp)
+
+
 class TestReport(unittest.TestCase):
     def test_coverage_chain_and_status(self):
         tmp = Path(tempfile.mkdtemp())
@@ -192,7 +233,8 @@ class TestReport(unittest.TestCase):
             (tmp / "findings").mkdir()
             (tmp / "candidates").mkdir()
             (tmp / "plan.json").write_text(json.dumps({"playbooks": ["sqli", "xss"], "skipped": {"mobile": "no app"}}))
-            (tmp / "candidates" / "sqli.json").write_text(json.dumps({"playbook": "sqli", "candidates": [{"id": "sqli-1"}, {"id": "sqli-2"}]}))
+            (tmp / "candidates" / "sqli.json").write_text(
+                json.dumps({"playbook": "sqli", "candidates": [{"id": "sqli-1"}, {"id": "sqli-2"}]}))
             (tmp / "candidates" / "xss.json").write_text(json.dumps({"playbook": "xss", "candidates": []}))
             f = {"title": "SQLi", "severity": "critical", "verdict": "confirmed", "path": "a.py", "line": 1,
                  "description": "d", "fix": "f", "dynamic_test": "send it", "entry": "GET /x"}
@@ -208,7 +250,8 @@ class TestReport(unittest.TestCase):
             self.assertEqual((n, errors), (2, []))
             report = (tmp / "REPORT.md").read_text()
             for needle in ("Overall risk is high.", "## Appendix: coverage", "| mobile | skipped |",
-                           "| sqli | hunted | 2 | 1 | 1 | 0 |", "| xss | scouted | 0 |", "Scouts proposed 2 candidate sites; 1 were traced", "How to verify",
+                           "| sqli | hunted | 2 | 1 | 1 | 0 |", "| xss | scouted | 0 |",
+                           "Scouts proposed 2 candidate sites; 1 were traced", "How to verify",
                            "**Chains:**", "**Entry point:** `GET /x`", "## 🟥 Critical"):
                 self.assertIn(needle, report)
             data = json.loads((tmp / "findings.json").read_text())
