@@ -47,6 +47,7 @@ taintwise splits the work:
 |---|---|---|
 | Scout | Recall — list every location worth a look | Smaller, cheaper model |
 | Hunter | Evidence — trace source → sink and prove it, or drop it | Session model |
+| Sweeper | Nothing lost — quick, evidence-based look at deferred candidates | Smaller, cheaper model |
 | Skeptic | Precision — try to disprove each finding | Session model, fresh context |
 
 The skeptic reads the code independently instead of trusting the hunter's data flow.
@@ -54,14 +55,25 @@ In the first real-world run it corrected file paths and line numbers, merged a
 duplicate, rejected nothing that was real, and changed severities in both directions
 with written reasons ([case study](case-study.md)).
 
-### 2. Triage between recall and depth
+### 2. Triage that cannot silently lose issues
 
-Scouts over-collect by design (285 candidates on a 250-file app). Tracing every one
-would cost ~60 hunter runs. The orchestrator triages: it keeps candidates with a
-plausible path to impact, merges candidates that share a root cause, and records a
-reason for every dropped one in `triage.json`. The coverage table in the report shows
-how many candidates were found and traced per check, so the narrowing is visible
-rather than silent.
+Scouts over-collect by design (285 candidates on a 250-file app); tracing every one
+would cost ~60 hunter runs. The orchestrator triages each candidate into one of three
+buckets:
+
+| Decision | What happens | Requirement |
+|---|---|---|
+| selected | Full trace by a hunter | — |
+| deferred | Quick look by a cheaper *sweeper* agent: clear with evidence, report, or escalate | — |
+| dropped | Not examined further | For logic and access-control checks: a reason from a fixed list **and** a cited `path:line` (or the duplicate's id) |
+
+The rule exists because of a real miss: in the first production run, triage dropped a
+reward-abuse candidate as "low impact" and another tool reported it. Abuse of rewards,
+quotas and entitlements always *looks* low impact, so "low impact" is not an allowed
+reason. `taintwise triage-check` enforces the rules deterministically — every
+candidate needs exactly one decision, and logic-check drops without evidence fail the
+check — so the guarantee does not depend on the model following instructions. The
+report's coverage table shows found / traced / swept per check.
 
 ### 3. Themed batches instead of one agent per check
 
@@ -111,6 +123,7 @@ baselines for gradual adoption.
 | Every rule routes to an existing playbook; the skill's playbook table matches the files | `tests/test_engine.py` |
 | Regexes compile without warnings on every Python version | `test_rule_regexes_portable` |
 | Every agent and skill contains the untrusted-input rule | `test_agents_and_skills_treat_repo_content_as_untrusted` |
+| Every candidate has one triage decision; logic-check drops cite code | `taintwise triage-check`, `TestTriageCheck` |
 | Wheel install + `taintwise init` on Linux and Windows | CI `package` job |
 | The repository scans clean with its own scanner; results go to code scanning | CI `self-scan` job |
 | End-to-end quality against known vulnerabilities, decoys and an injection canary | [`benchmark/`](../benchmark) |
@@ -119,9 +132,8 @@ baselines for gradual adoption.
 
 - **Cost:** a full review is many agent calls. `diff` and `quick` modes exist for that
   reason, and scouts default to a smaller model.
-- **Triage can drop real issues.** The first real-world run dropped one business-logic
-  candidate that another tool reported. Dropped candidates are recorded so this is
-  auditable, and the triage step is the main focus for improvement.
+- **Sweeps are shallow by design.** A sweeper spends minutes, not a full trace, on each
+  deferred candidate; anything it cannot settle is escalated to a hunter.
 - **Static only.** No runtime instrumentation and no dependency CVE database.
 - **Agent support:** tested end to end with Claude Code; other agents read the same
   instructions through `AGENTS.md` but are untested.

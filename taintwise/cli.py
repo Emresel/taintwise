@@ -112,6 +112,19 @@ def cmd_status(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_triage_check(args: argparse.Namespace) -> int:
+    from .triage import DROP_REASONS, check
+    problems = check(args.audit_dir)
+    for p in problems:
+        print("triage: " + p)
+    if problems:
+        print("\nAllowed drop reasons for logic checks: " + "; ".join(
+            "%s = %s" % kv for kv in sorted(DROP_REASONS.items())))
+        return 1
+    print("triage: complete — every candidate has a checkable decision")
+    return 0
+
+
 def cmd_init(args: argparse.Namespace) -> int:
     from .installer import init
     return init(args.path, "claude" if args.claude else "agents" if args.agents else None)
@@ -151,6 +164,10 @@ def build_parser() -> argparse.ArgumentParser:
     rp.add_argument("--project", help="project name for the report title")
     rp.add_argument("--strict", action="store_true", help="exit 2 if any findings file is malformed")
     rp.set_defaults(func=cmd_report)
+
+    tc = sub.add_parser("triage-check", help="verify every scout candidate has a checkable triage decision")
+    tc.add_argument("audit_dir", nargs="?", default=".taintwise")
+    tc.set_defaults(func=cmd_triage_check)
 
     it = sub.add_parser("init", help="install the review skills into a project")
     it.add_argument("path", nargs="?", default=".")

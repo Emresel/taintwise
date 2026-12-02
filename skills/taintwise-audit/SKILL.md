@@ -28,7 +28,8 @@ files during an audit (fixing is a separate skill: `taintwise-fix`).
   map.md                       2. attack surface + threat model
   plan.json                    3. selected playbooks
   candidates/<playbook>.json   4. scouts
-  findings/<playbook>-b<N>.json 5. hunters (batched)  → 6. skeptics edit in place
+  triage.json                  4b. triage (checked by `taintwise triage-check`)
+  findings/<theme>-b<N>.json   5. hunters (batched), 5b. sweep-b<N>.json → 6. skeptics edit in place
   summary.md                   7. executive summary (you write it)
   REPORT.md findings.json findings.sarif   7. rendered by the engine
 ```
@@ -140,6 +141,7 @@ Each finds candidate sites only (no deep tracing) and writes
 scope file, paths to `map.md` and `hotspots.json`, output path.
 
 In plugin installs agent types are namespaced (`taintwise:taintwise-scout`, etc.).
+Agents: `taintwise-scout`, `taintwise-hunter`, `taintwise-sweeper`, `taintwise-skeptic`.
 If the agent type is unavailable, use a general-purpose subagent and paste the
 instructions from `agents/taintwise-scout.md` (two levels above this file, then
 `agents/`). Same for hunter and skeptic.
@@ -148,13 +150,40 @@ instructions from `agents/taintwise-scout.md` (two levels above this file, then
 
 ## 4b. Triage (you)
 
-Scouts optimize for recall, so expect many low-value candidates ("looks scoped,
-listed for completeness"). Read all candidate files compactly (id, location,
-one-line why) and select those with a plausible path to impact. Merge candidates
-that describe the same root cause across playbooks. Record the selection in
-`.taintwise/triage.json`: `{"selected": ["idor-19", ...], "dropped": {"idor-6": "scoped by requireOpenMatch"}}`
-— dropped candidates with a reason still count as covered. Aim for at most
-~12 hunter batches; if more candidates truly deserve tracing, run waves.
+Scouts optimize for recall, so expect many low-value candidates. Read all candidate
+files compactly (id, location, one-line why) and give **every** candidate one of three
+decisions in `.taintwise/triage.json`:
+
+```json
+{
+  "selected": ["idor-19", "bl-4"],
+  "deferred": ["bl-13", "race-7"],
+  "dropped": {
+    "idor-6": {"reason": "scoped", "evidence": "src/routes/messages.ts:47"},
+    "xss-11": "markdown source is static repo content"
+  }
+}
+```
+
+- **selected** — plausible path to real impact; traced by hunters (stage 5).
+- **deferred** — plausible but you cannot rule it out from what you have read; gets a
+  quick look by the sweeper (stage 5b). When in doubt, defer — it is cheap.
+- **dropped** — you can point at why it is not an issue. For the logic-type checks
+  (`business-logic`, `race-conditions`, `idor`, `missing-auth`, `mass-assignment`) a
+  drop **must** be `{"reason", "evidence"}` with reason `scoped`, `constant`,
+  `test-only`, `unreachable`, `duplicate` or `by-design` and evidence a `path:line`
+  (or the other candidate id for `duplicate`). "Low impact" is never a drop reason for
+  these: abuse of rewards, quotas, badges and entitlements is exactly what gets lost
+  that way. Other checks may use a short free-text reason.
+
+Merge candidates that share a root cause (`duplicate`). Then run:
+
+```bash
+$TW triage-check .taintwise
+```
+
+Fix every problem it reports before hunting. Aim for at most ~12 hunter batches; if
+more candidates deserve a full trace, run waves.
 
 ## 5. Hunt (parallel batches)
 
@@ -167,6 +196,13 @@ its candidates end-to-end and writes `.taintwise/findings/<playbook>-b<N>.json`
 following `docs/finding-schema.md` (in the repo; summarized in the hunter
 instructions). Logic playbooks (`business-logic`, `race-conditions`, `idor`,
 `missing-auth`) batch by scenario/endpoint instead of by sink.
+
+## 5b. Sweep (deferred candidates)
+
+Give all deferred candidates to **`taintwise-sweeper`** subagents, ~15 per sweeper,
+in parallel with the hunters. Each writes `.taintwise/findings/sweep-b<N>.json` with
+`findings`, `cleared` (with evidence) and `escalate`. Escalated candidates go to a
+hunter batch. Sweep findings go through the skeptic pass like any other.
 
 ## 6. Challenge (skeptic pass — never skip)
 

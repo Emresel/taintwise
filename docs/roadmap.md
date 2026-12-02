@@ -13,8 +13,8 @@ help are welcome — open an issue.
 - [x] Cross-platform `taintwise init`
 - [x] Benchmark with ground truth and scorer
 - [x] End-to-end benchmark run published in the README
-- [ ] Second-pass hunting of triage-dropped business-logic candidates (the one real
-      miss in the first real-world run)
+- [x] Evidence-checked triage and a sweep stage for deferred candidates (fixes the one
+      real miss in the first real-world run)
 - [ ] Larger benchmark: a second stack (Python/Django or Go) and more logic-class issues
 - [ ] Publish to PyPI (`pipx install taintwise`)
 - [ ] Verified support for at least one non-Claude agent (Codex or OpenCode)

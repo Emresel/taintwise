@@ -4,6 +4,21 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- Sweep stage and `taintwise-sweeper` agent: a quick, evidence-based look at every
+  candidate triage defers.
+- `taintwise triage-check`: every scout candidate needs exactly one decision
+  (selected / deferred / dropped); drops of business-logic, race-condition, IDOR,
+  missing-auth and mass-assignment candidates need a reason from a fixed list and a
+  cited code location.
+- Coverage table and report header show swept candidates.
+
+### Changed
+- Triage no longer accepts "low impact" as a reason to drop logic-type candidates
+  (fixes the one miss from the first real-world run).
+
 ## [0.3.0] — 2026-12-02
 
 ### Added

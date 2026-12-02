@@ -1,6 +1,6 @@
 # How it works
 
-A taintwise review has seven stages. Everything is written to `.taintwise/` in your
+A taintwise review has seven main stages. Everything is written to `.taintwise/` in your
 project, so a stopped review can continue where it left off.
 
 | Stage | Who does it | What happens | Output |
@@ -9,8 +9,9 @@ project, so a stopped review can continue where it left off.
 | 2. Map | Your agent | Lists the tech stack, every entry point (routes, jobs, webhooks), how login and permissions work, and where sensitive data lives | `map.md` |
 | 3. Plan | Your agent | Picks the relevant checks out of 28 and records why the others are skipped | `plan.json` |
 | 4. Scout | Helper agents, in parallel | Find every code location that could be relevant to each check | `candidates/` |
-| 4b. Triage | Your agent | Keeps the candidates that could actually cause harm, records why the rest were dropped | `triage.json` |
+| 4b. Triage | Your agent | Sends each candidate to a full trace, a quick sweep, or drops it — drops of logic and access-control candidates need a cited code location, and the scanner checks this | `triage.json` |
 | 5. Hunt | Helper agents, in parallel | Trace each candidate from user input to the dangerous operation, and write a proof of concept | `findings/` |
+| 5b. Sweep | Helper agents, in parallel | A quick look at every deferred candidate: clear it with evidence, report it, or send it for a full trace | `findings/sweep-*` |
 | 6. Challenge | Helper agents, in parallel | A separate agent tries to prove each finding wrong; combines related findings into attack chains | verdicts in `findings/` |
 | 7. Report | Scanner (no AI) | Merges, de-duplicates and formats everything the same way every time | `REPORT.md`, `findings.sarif` |
 

@@ -61,4 +61,19 @@ of the earlier findings had been fixed in between.
 | Per-check hunter batches re-read the same files | Themed batches across checks |
 | The report hid how much was examined | Coverage table shows candidates found vs. traced per check |
 | Writing `.taintwise/` to `.gitignore` modified a tracked file | Use `.git/info/exclude` instead |
-| Triage dropped a real issue | Documented as a known limit; next focus is cheap second-pass hunting of dropped business-logic candidates |
+| Triage dropped a real issue as "low impact" | Logic-check drops now need cited code evidence (enforced by `taintwise triage-check`); everything else is deferred to a new **sweep** stage |
+
+## Follow-up: re-running triage under the new rules
+
+The 9 business-logic and race-condition candidates the first triage had dropped
+without evidence were deferred and given to one sweeper agent (smaller model,
+~2 minutes, ~120K tokens):
+
+| Outcome | Count | Notes |
+|---|---|---|
+| Cleared with evidence | 5 | Each cites the lock, ownership query or constraint that prevents it (`path:line`) |
+| New findings | 4 | **The reward-abuse issue that had been missed** (confirmed, low); a verification-approval timing gap that the earlier tool had also listed for review; an ordering duplicate of an existing finding; an info-level crash-consistency note |
+| Escalated to a full trace | 0 | |
+
+Both issues that only the other tool had reported are now covered, at a fraction of
+the cost of tracing every candidate in full.

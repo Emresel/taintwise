@@ -94,7 +94,7 @@ class TestRules(unittest.TestCase):
     def test_agents_and_skills_treat_repo_content_as_untrusted(self):
         files = list((ROOT / "agents").glob("taintwise-*.md")) + [
             ROOT / "skills" / "taintwise-audit" / "SKILL.md", ROOT / "skills" / "taintwise-fix" / "SKILL.md"]
-        self.assertEqual(len(files), 5)
+        self.assertEqual(len(files), 6)
         for f in files:
             self.assertIn("## Untrusted input", f.read_text(), f.name)
 
@@ -226,6 +226,63 @@ class TestBenchmarkScorer(unittest.TestCase):
             shutil.rmtree(tmp)
 
 
+class TestTriageCheck(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        (self.tmp / "candidates").mkdir()
+        (self.tmp / "candidates" / "business-logic.json").write_text(json.dumps(
+            {"playbook": "business-logic", "candidates": [{"id": "bl-%d" % i} for i in range(1, 6)]}))
+        (self.tmp / "candidates" / "xss.json").write_text(json.dumps(
+            {"playbook": "xss", "candidates": [{"id": "xss-1"}, {"id": "xss-2"}]}))
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp)
+
+    def _check(self, triage):
+        from taintwise.triage import check
+        (self.tmp / "triage.json").write_text(json.dumps(triage))
+        return check(str(self.tmp))
+
+    def test_complete_triage_passes(self):
+        problems = self._check({
+            "selected": ["bl-1"], "deferred": ["bl-2", "xss-1"],
+            "dropped": {"bl-3": {"reason": "scoped", "evidence": "src/a.ts:10"},
+                        "bl-4": {"reason": "duplicate", "evidence": "bl-1"},
+                        "bl-5": {"reason": "test-only", "evidence": "scripts/seed.ts:3"},
+                        "xss-2": "static markdown"}})
+        self.assertEqual(problems, [])
+
+    def test_logic_drops_need_evidence(self):
+        problems = " | ".join(self._check({
+            "selected": ["bl-1", "xss-1", "xss-2"],
+            "dropped": {"bl-2": "low impact",
+                        "bl-3": {"reason": "low-impact", "evidence": "src/a.ts:1"},
+                        "bl-4": {"reason": "scoped", "evidence": "the middleware"},
+                        "bl-5": {"reason": "duplicate", "evidence": "same as before"}}}))
+        self.assertIn("bl-2 (business-logic): logic-check drops need", problems)
+        self.assertIn("bl-3: reason must be one of", problems)
+        self.assertIn("bl-4: evidence must cite a code location", problems)
+        self.assertIn("bl-5: duplicate needs the other candidate id", problems)
+
+    def test_every_candidate_needs_exactly_one_decision(self):
+        problems = " | ".join(self._check({"selected": ["bl-1", "bl-9"], "deferred": ["bl-1"]}))
+        self.assertIn("bl-1 is both selected and deferred", problems)
+        self.assertIn("bl-9 (selected) is not a known candidate", problems)
+        self.assertIn("bl-2 (business-logic) has no decision", problems)
+        self.assertIn("xss-2 (xss) has no decision", problems)
+
+    def test_cli_exit_code_and_swept_coverage(self):
+        self._check({"selected": ["bl-1"], "deferred": ["bl-2", "bl-3", "bl-4", "bl-5", "xss-1", "xss-2"]})
+        self.assertEqual(main(["triage-check", str(self.tmp)]), 0)
+        (self.tmp / "findings").mkdir()
+        build_report(str(self.tmp), "t")
+        report = (self.tmp / "REPORT.md").read_text()
+        self.assertIn("| business-logic | traced | 5 | 1 | 4 |", report)
+        self.assertIn("and 6 checked in a quick sweep", report)
+        (self.tmp / "triage.json").write_text(json.dumps({"selected": ["bl-1"]}))
+        self.assertEqual(main(["triage-check", str(self.tmp)]), 1)
+
+
 class TestReport(unittest.TestCase):
     def test_coverage_chain_and_status(self):
         tmp = Path(tempfile.mkdtemp())
@@ -250,7 +307,7 @@ class TestReport(unittest.TestCase):
             self.assertEqual((n, errors), (2, []))
             report = (tmp / "REPORT.md").read_text()
             for needle in ("Overall risk is high.", "## Appendix: coverage", "| mobile | skipped |",
-                           "| sqli | hunted | 2 | 1 | 1 | 0 |", "| xss | scouted | 0 |",
+                           "| sqli | hunted | 2 | 1 | 0 | 1 | 0 |", "| xss | scouted | 0 |",
                            "Scouts proposed 2 candidate sites; 1 were traced", "How to verify",
                            "**Chains:**", "**Entry point:** `GET /x`", "## 🟥 Critical"):
                 self.assertIn(needle, report)
