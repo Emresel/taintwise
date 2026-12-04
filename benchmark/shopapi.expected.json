@@ -132,7 +132,7 @@
         "missing-auth"
       ],
       "also": [
-        "src/routes/admin.js:5-35"
+        "src/routes/admin.js:5-30"
       ]
     },
     {

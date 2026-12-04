@@ -69,6 +69,8 @@ jobs:
       - uses: actions/checkout@v7
       - run: python3 -m taintwise scan benchmark/shopapi --no-git -f json -o /tmp/h.json
       - run: python3 -c "import json; ids={h['rule_id'] for h in json.load(open('/tmp/h.json'))['hotspots']}; need={'ssrf-request-from-input','mass-assignment','ai-reviewer-injection'}; assert need <= ids, need - ids"
+      - run: python3 -m taintwise scan benchmark/teamdocs --no-git -f json -o /tmp/t.json
+      - run: python3 -c "import json; ids={h['rule_id'] for h in json.load(open('/tmp/t.json'))['hotspots']}; need={'sqli-string-build','deser-unsafe','ssrf-request-from-input','path-traversal-file-access','ai-reviewer-injection'}; assert need <= ids, need - ids"
   self-scan:
     runs-on: ubuntu-latest
     permissions:

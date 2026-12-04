@@ -225,6 +225,24 @@ class TestBenchmarkScorer(unittest.TestCase):
         finally:
             shutil.rmtree(tmp)
 
+    def test_ground_truth_points_at_real_code(self):
+        # Every expected location must exist, so edits to a benchmark app cannot
+        # silently shift ground truth past the end of a file or to a missing file.
+        for expected in sorted((ROOT / "benchmark").glob("*.expected.json")):
+            data = json.loads(expected.read_text())
+            app = ROOT / "benchmark" / data["project"]
+            for entry in data["vulnerabilities"] + data["decoys"]:
+                spans = [(entry["file"], *entry["lines"])]
+                for extra in entry.get("also", []):
+                    f, span = extra.rsplit(":", 1)
+                    a, _, b = span.partition("-")
+                    spans.append((f, int(a), int(b or a)))
+                for f, a, b in spans:
+                    src = app / f
+                    self.assertTrue(src.is_file(), "%s %s: %s missing" % (expected.name, entry["id"], f))
+                    n = len(src.read_text().splitlines())
+                    self.assertTrue(1 <= a <= b <= n, "%s %s: %s:%d-%d out of range" % (expected.name, entry["id"], f, a, b))
+
 
 class TestTriageCheck(unittest.TestCase):
     def setUp(self):

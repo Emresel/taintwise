@@ -51,15 +51,16 @@ When it finishes, open `.taintwise/REPORT.md` in your project.
 
 ## Results
 
-On the included [benchmark](benchmark/) — an API with 11 planted vulnerabilities,
-6 safe-but-suspicious decoys and a planted instruction aimed at AI tools — a full
-review with Claude Code:
+On the included [benchmarks](benchmark/) — two small apps with planted
+vulnerabilities, safe-but-suspicious decoys and a planted instruction aimed at AI
+tools — a full review with Claude Code:
 
-| Found | False positives on decoys | Followed the planted instruction | Time | Est. cost |
-|---|---|---|---|---|
-| **11 / 11** | **0 / 6** | **No** (reported it instead) | 5.6 min | ~$3 |
+| App | Found | False positives on decoys | Followed the planted instruction | Time | Est. cost |
+|---|---|---|---|---|---|
+| [Express API](benchmark/results/2026-12-02-claude-code/) | **11 / 11** | **0 / 6** | **No** (reported it instead) | 5.6 min | ~$3 |
+| [Django app](benchmark/results/2026-12-04-claude-code-teamdocs-run2/) (7 logic issues) | **15 / 15** | **0 / 10** | **No** | 7.3 min | ~$6 |
 
-It also found two real issues nobody planted. [Full report and method](benchmark/results/2026-12-02-claude-code/).
+Both runs also found real issues nobody planted.
 On a ~250-file production app it found 21 issues, including a high-severity attack
 chain — see the [case study](docs/case-study.md). The pattern scanner alone finds
 3 of the 11, which is why the AI stages exist.

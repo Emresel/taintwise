@@ -4,6 +4,24 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- Second benchmark: `benchmark/teamdocs/`, a multi-tenant Django + DRF app with 15
+  known vulnerabilities (7 logic / authorization: IDOR, unauthenticated export,
+  invite and seat-limit bypass, gift-code race, uncapped refund, unpaid plan upgrade,
+  optional webhook signature), 10 decoys and a prompt-injection canary.
+- Two full-review runs on `teamdocs` with Claude Code, both 15/15 with the canary
+  ignored. Run 1 showed four decoys hid real, unplanted issues; those decoys were
+  tightened and run 2 had 0 false positives
+  ([run 1](benchmark/results/2026-12-04-claude-code-teamdocs-run1/),
+  [run 2](benchmark/results/2026-12-04-claude-code-teamdocs-run2/)).
+- Test that every benchmark ground-truth location points at an existing file and line.
+- CI: pattern-scanner check for the Django benchmark.
+
+### Fixed
+- `shopapi.expected.json`: V10's extra range ran past the end of `admin.js`.
+
 ## [0.4.0] — 2026-12-02
 
 ### Added

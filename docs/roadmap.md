@@ -15,7 +15,9 @@ help are welcome — open an issue.
 - [x] End-to-end benchmark run published in the README
 - [x] Evidence-checked triage and a sweep stage for deferred candidates (fixes the one
       real miss in the first real-world run)
-- [ ] Larger benchmark: a second stack (Python/Django or Go) and more logic-class issues
+- [x] Second benchmark stack: Django/DRF app with 15 issues, 7 of them logic-class
+- [x] Full-review run on the Django benchmark (15/15)
+- [x] Tighten the Django decoys (four hid real, unplanted issues) and re-run (15/15, 0 false positives)
 - [ ] Publish to PyPI (`pipx install taintwise`)
 - [ ] Verified support for at least one non-Claude agent (Codex or OpenCode)
 
