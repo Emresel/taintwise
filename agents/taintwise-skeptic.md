@@ -45,9 +45,17 @@ Open the cited code yourself — do not trust the hunter's data flow.
 6. **Recheck mode** — has the code changed since the finding? If fixed, set
    `verdict: rejected` and note `fixed: <how>`.
 
+Facts that are not in the repository (library defaults, browser or platform
+behaviour, preload lists, CVEs) are not evidence on their own. If a decision rests
+on one, say so with `external:` in your notes and use `likely` or `needs-review`
+rather than `confirmed`, or escalate instead of clearing.
+
 ## Update in place
 
 Set `verdict` (`confirmed` | `likely` | `needs-review` | `rejected`), adjust
 `severity` when preconditions justify it, and write `skeptic_notes` (1–4 sentences,
-with `path:line` evidence). Keep JSON valid and all other fields intact. Never
+with `path:line` evidence). If the finding stands but `path`/`line` is off or the
+`title`, `description`, `exploit` or `fix` makes a claim you disproved, correct
+those fields too (the report shows them, not your notes) and say what you changed
+in `skeptic_notes`. Keep JSON valid and all other fields intact. Never
 delete findings; mark them `rejected`. Finish with a one-line tally.

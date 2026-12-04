@@ -60,4 +60,5 @@ Playbook path, mode, optional scope file (`.taintwise/scope.txt` for diff mode),
 ```
 
 Use `{"playbook": "...", "candidates": [], "searched": [...], "notes": "..."}` when
-nothing is found. Finish with one line: number of candidates and files covered.
+nothing is found. Finish with one line: number of candidates and the searches run.
+Do not estimate how many files you covered; `git ls-files` is the source of truth.

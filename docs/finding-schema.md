@@ -1,8 +1,9 @@
 # Audit file schemas
 
-## Findings — `.taintwise/findings/<playbook>-b<N>.json`
+## Findings — `.taintwise/findings/<theme>-b<N>.json`
 
-Written by hunters (one file per batch), edited in place by skeptics. Chained
+Written by hunters (one file per themed batch; set `playbook` on each finding when a
+batch spans playbooks) and sweepers (`sweep-b<N>.json`), edited in place by skeptics. Chained
 findings go to `findings/chains-b1.json`.
 
 ```json
@@ -51,8 +52,15 @@ findings go to `findings/chains-b1.json`.
 | `source`, `sink`, `data_flow` | no | Strongly recommended for injection-type issues |
 | `exploit`, `poc`, `dynamic_test` | no | Impact, non-destructive PoC, steps to verify on a running instance |
 | `candidate`, `hotspots` | no | Scout candidate ID, pre-scan fingerprints |
+| `merged` | no | Other candidate IDs this finding also covers (checked by `hunt-check`) |
 | `chain` | no | IDs of findings combined into this one |
 | `skeptic_notes` | no | Filled by the skeptic |
+
+Besides `findings`, a hunter or sweeper file may hold `cleared`
+(`[{"candidate", "reason", "evidence"}]`, reasons as in triage) and, for sweepers,
+`escalate` (`[{"candidate", "why"}]`). `taintwise hunt-check` requires every selected
+or deferred candidate to appear in a finding or in `cleared`. A chains file is
+optional.
 
 `taintwise report` drops `rejected` items, de-duplicates on CWE + location +
 title, assigns stable IDs (`TW-XXXXXXXX`), and renders `REPORT.md`,

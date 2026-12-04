@@ -124,6 +124,7 @@ baselines for gradual adoption.
 | Regexes compile without warnings on every Python version | `test_rule_regexes_portable` |
 | Every agent and skill contains the untrusted-input rule | `test_agents_and_skills_treat_repo_content_as_untrusted` |
 | Every candidate has one triage decision; logic-check drops cite code | `taintwise triage-check`, `TestTriageCheck` |
+| Every selected or deferred candidate ends in a finding or an evidenced clear | `taintwise hunt-check`, `TestHuntCheck` |
 | Wheel install + `taintwise init` on Linux and Windows | CI `package` job |
 | The repository scans clean with its own scanner; results go to code scanning | CI `self-scan` job |
 | End-to-end quality against known vulnerabilities, decoys and an injection canary | [`benchmark/`](../benchmark) |

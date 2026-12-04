@@ -263,8 +263,9 @@ class TestTriageCheck(unittest.TestCase):
 
     def test_complete_triage_passes(self):
         problems = self._check({
-            "selected": ["bl-1"], "deferred": ["bl-2", "xss-1"],
-            "dropped": {"bl-3": {"reason": "scoped", "evidence": "src/a.ts:10"},
+            "selected": ["bl-1"], "deferred": ["xss-1"],
+            "dropped": {"bl-2": {"reason": "constraint", "evidence": "db/schema.sql:14"},
+                        "bl-3": {"reason": "scoped", "evidence": "src/a.ts:10"},
                         "bl-4": {"reason": "duplicate", "evidence": "bl-1"},
                         "bl-5": {"reason": "test-only", "evidence": "scripts/seed.ts:3"},
                         "xss-2": "static markdown"}})
@@ -299,6 +300,61 @@ class TestTriageCheck(unittest.TestCase):
         self.assertIn("and 6 checked in a quick sweep", report)
         (self.tmp / "triage.json").write_text(json.dumps({"selected": ["bl-1"]}))
         self.assertEqual(main(["triage-check", str(self.tmp)]), 1)
+
+    def test_free_text_duplicate_drops_name_a_real_candidate(self):
+        problems = " | ".join(self._check({
+            "selected": ["bl-1", "bl-2", "bl-3", "bl-4", "bl-5"],
+            "dropped": {"xss-1": "duplicate of xss-9", "xss-2": "duplicate, same helper"}}))
+        self.assertIn("xss-1: duplicate of unknown candidate xss-9", problems)
+        self.assertIn("xss-2: a duplicate drop must name the other candidate id", problems)
+        self.assertEqual(self._check({"selected": ["bl-1", "bl-2", "bl-3", "bl-4", "bl-5"],
+                                      "dropped": {"xss-1": "duplicate of xss-2", "xss-2": "static markdown"}}), [])
+
+
+class TestHuntCheck(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        (self.tmp / "candidates").mkdir()
+        (self.tmp / "findings").mkdir()
+        (self.tmp / "candidates" / "business-logic.json").write_text(json.dumps(
+            {"playbook": "business-logic", "candidates": [{"id": "bl-%d" % i} for i in range(1, 7)]}))
+        (self.tmp / "candidates" / "xss.json").write_text(json.dumps(
+            {"playbook": "xss", "candidates": [{"id": "xss-1"}]}))
+        (self.tmp / "triage.json").write_text(json.dumps(
+            {"selected": ["bl-1", "bl-2", "bl-3", "xss-1"], "deferred": ["bl-4", "bl-5", "bl-6"]}))
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp)
+
+    def _write(self, name, data):
+        (self.tmp / "findings" / name).write_text(json.dumps(data))
+
+    def test_every_candidate_needs_an_outcome(self):
+        from taintwise.triage import hunt_check
+        f = {"title": "t", "severity": "low", "verdict": "likely", "path": "a.ts", "line": 1,
+             "description": "d", "fix": "f", "candidate": "bl-1", "merged": ["bl-2"]}
+        self._write("quota-b1.json", {"findings": [f],
+                                       "cleared": [{"candidate": "xss-1", "reason": "escaped by template"}]})
+        self._write("sweep-b1.json", {"findings": [],
+                                       "cleared": [{"candidate": "bl-4", "reason": "constraint", "evidence": "db/s.sql:9"},
+                                                   {"candidate": "bl-5", "reason": "scoped", "evidence": "the check"}],
+                                       "escalate": [{"candidate": "bl-6", "why": "long path"}]})
+        problems = " | ".join(hunt_check(str(self.tmp)))
+        self.assertNotIn("bl-1 ", problems)
+        self.assertNotIn("bl-2 ", problems)
+        self.assertNotIn("xss-1", problems)
+        self.assertIn("bl-3 (selected) has no outcome", problems)
+        self.assertIn("sweep-b1.json: bl-5: evidence must cite a code location", problems)
+        self.assertIn("bl-6 was escalated by sweep-b1.json but no hunter has traced it yet", problems)
+        self.assertEqual(main(["hunt-check", str(self.tmp)]), 1)
+
+    def test_complete_hunt_passes(self):
+        self._write("all-b1.json", {"findings": [], "cleared": [
+            {"candidate": c, "reason": "duplicate", "evidence": "bl-6 (same root cause)"}
+            for c in ("bl-1", "bl-2", "bl-3", "bl-4", "bl-5")] + [
+            {"candidate": "bl-6", "reason": "unreachable", "evidence": "src/a.ts:3"},
+            {"candidate": "xss-1", "reason": "static"}]})
+        self.assertEqual(main(["hunt-check", str(self.tmp)]), 0)
 
 
 class TestReport(unittest.TestCase):

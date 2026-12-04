@@ -18,8 +18,31 @@ All notable changes to this project are documented here. The format follows
   [run 2](benchmark/results/2026-12-04-claude-code-teamdocs-run2/)).
 - Test that every benchmark ground-truth location points at an existing file and line.
 - CI: pattern-scanner check for the Django benchmark.
+- Consolidate stage (5c): the orchestrator merges findings with the same root cause
+  from different batches and sweepers before the skeptic pass.
+- `constraint` drop reason for logic checks (a database constraint, lock or
+  transaction prevents the issue).
+- `taintwise hunt-check`: every selected or deferred candidate must end in a finding
+  (`candidate` or the new `merged` field) or in a `cleared` entry with reason and
+  evidence; escalated candidates must be traced. Hunters now record what they clear
+  instead of dropping it silently. On the two blind audits of 2026-12-04 it flagged
+  13 candidates that hunters had dropped or folded in without a trace.
+- `triage-check` validates free-text `duplicate` drops in every playbook: they must
+  name a real candidate id.
+- Evidence rule for all roles: facts from outside the repository (library defaults,
+  browser behaviour, CVEs) are marked `external:` and never alone confirm a finding
+  or clear a candidate.
+
+### Changed
+- Skeptics correct `path`/`line`, title and description when they disprove part of
+  a finding, instead of only noting it.
+- The skill says a chains file is optional when no chain is found.
+- Scouts no longer estimate how many files they covered; they report the searches run.
 
 ### Fixed
+- `AGENTS.md`: explains that the `.agents/` paths apply to installed projects, not
+  the source repository, and lists the sweeper role.
+- Hunter output file name was given two ways (`<theme>-b<N>` vs `<playbook>-b<N>`).
 - `shopapi.expected.json`: V10's extra range ran past the end of `admin.js`.
 
 ## [0.4.0] — 2026-12-02

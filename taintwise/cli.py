@@ -125,6 +125,18 @@ def cmd_triage_check(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_hunt_check(args: argparse.Namespace) -> int:
+    from .triage import DROP_REASONS, hunt_check
+    problems = hunt_check(args.audit_dir)
+    for p in problems:
+        print("hunt: " + p)
+    if problems:
+        print("\nAllowed clear reasons: " + "; ".join("%s = %s" % kv for kv in sorted(DROP_REASONS.items())))
+        return 1
+    print("hunt: complete — every selected and deferred candidate has an outcome")
+    return 0
+
+
 def cmd_init(args: argparse.Namespace) -> int:
     from .installer import init
     return init(args.path, "claude" if args.claude else "agents" if args.agents else None)
@@ -168,6 +180,10 @@ def build_parser() -> argparse.ArgumentParser:
     tc = sub.add_parser("triage-check", help="verify every scout candidate has a checkable triage decision")
     tc.add_argument("audit_dir", nargs="?", default=".taintwise")
     tc.set_defaults(func=cmd_triage_check)
+
+    hc = sub.add_parser("hunt-check", help="verify every selected and deferred candidate has a hunt or sweep outcome")
+    hc.add_argument("audit_dir", nargs="?", default=".taintwise")
+    hc.set_defaults(func=cmd_hunt_check)
 
     it = sub.add_parser("init", help="install the review skills into a project")
     it.add_argument("path", nargs="?", default=".")

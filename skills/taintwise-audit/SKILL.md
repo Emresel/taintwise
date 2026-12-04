@@ -29,7 +29,7 @@ files during an audit (fixing is a separate skill: `taintwise-fix`).
   plan.json                    3. selected playbooks
   candidates/<playbook>.json   4. scouts
   triage.json                  4b. triage (checked by `taintwise triage-check`)
-  findings/<theme>-b<N>.json   5. hunters (batched), 5b. sweep-b<N>.json → 6. skeptics edit in place
+  findings/<theme>-b<N>.json   5. hunters (batched), 5b. sweep-b<N>.json (hunt-check), 5c. consolidate → 6. skeptics edit in place
   summary.md                   7. executive summary (you write it)
   REPORT.md findings.json findings.sarif   7. rendered by the engine
 ```
@@ -171,7 +171,7 @@ decisions in `.taintwise/triage.json`:
 - **dropped** — you can point at why it is not an issue. For the logic-type checks
   (`business-logic`, `race-conditions`, `idor`, `missing-auth`, `mass-assignment`) a
   drop **must** be `{"reason", "evidence"}` with reason `scoped`, `constant`,
-  `test-only`, `unreachable`, `duplicate` or `by-design` and evidence a `path:line`
+  `test-only`, `unreachable`, `constraint`, `duplicate` or `by-design` and evidence a `path:line`
   (or the other candidate id for `duplicate`). "Low impact" is never a drop reason for
   these: abuse of rewards, quotas, badges and entitlements is exactly what gets lost
   that way. Other checks may use a short free-text reason.
@@ -192,9 +192,8 @@ or subsystem, e.g. "sessions & devices", "subscriptions", "admin surface"; keep
 candidates that share files together). A themed batch may span playbooks: name its
 file `.taintwise/findings/<theme>-b<N>.json` and set `playbook` on every finding. Launch one **`taintwise-hunter`** per batch, all in one
 message (if there are more than ~12 batches, run waves of 12). Each hunter traces
-its candidates end-to-end and writes `.taintwise/findings/<playbook>-b<N>.json`
-following `docs/finding-schema.md` (in the repo; summarized in the hunter
-instructions). Logic playbooks (`business-logic`, `race-conditions`, `idor`,
+its candidates end-to-end and writes that batch file following
+`docs/finding-schema.md` (in the repo; summarized in the hunter instructions). Logic playbooks (`business-logic`, `race-conditions`, `idor`,
 `missing-auth`) batch by scenario/endpoint instead of by sink.
 
 ## 5b. Sweep (deferred candidates)
@@ -204,18 +203,39 @@ in parallel with the hunters. Each writes `.taintwise/findings/sweep-b<N>.json` 
 `findings`, `cleared` (with evidence) and `escalate`. Escalated candidates go to a
 hunter batch. Sweep findings go through the skeptic pass like any other.
 
+When hunters and sweepers are done, run:
+
+```bash
+$TW hunt-check .taintwise
+```
+
+It fails if any selected or deferred candidate has no outcome (not named in a
+finding's `candidate`/`merged`, not in a `cleared` list, or escalated but not yet
+traced). Send those back to a hunter or sweeper before the next stage.
+
+## 5c. Consolidate (you)
+
+Themed batches and sweepers can report the same root cause more than once, with
+different titles or lines, which the engine's de-duplication (CWE + location +
+title) does not catch. Before the skeptic pass, list every finding compactly (file,
+index, title, `path:line`) and group those with the same root cause. Keep the best
+evidenced one, add the other locations to its `description`, and on each other copy
+set `"verdict": "rejected"` and `"skeptic_notes": "duplicate of <file> #<index>"`.
+Skeptics then review only the kept findings.
+
 ## 6. Challenge (skeptic pass — never skip)
 
 Collect all findings with verdict ≠ `rejected`. Launch **`taintwise-skeptic`**
 subagents with ~5 findings each, in parallel. Skeptics try to disprove each one,
-then set `verdict`, may adjust `severity`, and fill `skeptic_notes`, editing the
-files in place.
+then set `verdict`, may adjust `severity`, correct `path`/`line` and any wrong claim
+in `title`/`description`, and fill `skeptic_notes`, editing the files in place.
 
 Then, as orchestrator, look for **chains**: e.g. open redirect + OAuth = token theft,
 SSRF + metadata = credential theft, XSS + missing CSRF on email change = ATO,
 IDOR + mass assignment = privilege escalation. Add a chain as its own finding in
 `.taintwise/findings/chains-b1.json` with `"chain": ["TW-...", "TW-..."]` and
-references to the parts.
+references to the parts. If you find no chains, write no chains file (the report
+does not need one) and say so in `summary.md`.
 
 ## 7. Report
 
@@ -246,3 +266,5 @@ GitHub code scanning, and an offer to fix confirmed issues with `taintwise-fix`.
 - Tests, fixtures, docs, examples, dead code: not findings.
 - One finding per root cause; list other affected locations in its description.
 - Never print full secrets; keep PoCs non-destructive.
+- Facts from outside the repository (library defaults, browser behaviour, CVEs) are
+  marked `external:` and never alone make a finding `confirmed` or clear a candidate.

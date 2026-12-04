@@ -42,7 +42,7 @@ each candidate — for business-logic, its 13 categories), and your output path.
    recomputation, a rate limit, a state check.
 3. Decide:
    - **clear** — you found the control. Record `reason` (`scoped`, `constant`,
-     `test-only`, `unreachable`, `duplicate`, `by-design`) and `evidence` (`path:line`
+     `test-only`, `unreachable`, `constraint`, `duplicate`, `by-design`) and `evidence` (`path:line`
      of the control, or the other candidate's id for `duplicate`).
    - **finding** — the abuse works and you can show the request sequence. Write a
      finding (verdict `likely` unless every step is in code you read; then
@@ -51,6 +51,11 @@ each candidate — for business-logic, its 13 categories), and your output path.
 
 Never clear a candidate because the impact "seems small". Small but real is a
 finding with severity `low`.
+
+Facts that are not in the repository (library defaults, browser or platform
+behaviour, preload lists, CVEs) are not evidence on their own. If a decision rests
+on one, say so with `external:` in your notes and use `likely` or `needs-review`
+rather than `confirmed`, or escalate instead of clearing.
 
 ## Output — `.taintwise/findings/sweep-b<N>.json`
 

@@ -29,11 +29,13 @@ DROP_REASONS = {
     "constant": "only server constants reach the sink (cite where the value is defined)",
     "test-only": "only tests, scripts or fixtures reach it",
     "unreachable": "no route, job or caller reaches it",
+    "constraint": "a database constraint, lock or transaction prevents it (cite the schema or code)",
     "duplicate": "same root cause as another candidate (cite the candidate id)",
     "by-design": "documented intended behaviour with no security impact (cite the comment or doc)",
 }
 _LOCATION = re.compile(r"[\w./-]+:\d+")
 _CANDIDATE = re.compile(r"^[\w-]+-\d+$")
+_CANDIDATE_REF = re.compile(r"\b[A-Za-z][\w]*(?:-[A-Za-z][\w]*)*-\d+\b")
 
 
 def _load(path: Path):
@@ -91,18 +93,93 @@ def check(audit_dir: str) -> List[str]:
         if pb not in LOGIC_PLAYBOOKS:
             if not why:
                 problems.append("%s: dropped without a reason" % cid)
+            elif isinstance(why, dict):
+                problems.extend(_check_reason(cid, why, cands))
+            elif str(why).strip().lower().startswith("duplicate"):
+                refs = [r for r in _CANDIDATE_REF.findall(str(why)) if r != cid]
+                if not refs:
+                    problems.append("%s: a duplicate drop must name the other candidate id" % cid)
+                problems.extend("%s: duplicate of unknown candidate %s" % (cid, r) for r in refs if r not in cands)
             continue
         if not isinstance(why, dict):
             problems.append("%s (%s): logic-check drops need {\"reason\", \"evidence\"}; otherwise defer it" % (cid, pb))
             continue
-        reason, evidence = why.get("reason"), str(why.get("evidence", ""))
-        if reason not in DROP_REASONS:
-            problems.append("%s: reason must be one of %s" % (cid, ", ".join(sorted(DROP_REASONS))))
-        elif reason == "duplicate":
-            if not _CANDIDATE.match(evidence.strip()):
-                problems.append("%s: duplicate needs the other candidate id as evidence" % cid)
-        elif not _LOCATION.search(evidence):
-            problems.append("%s: evidence must cite a code location (path:line)" % cid)
+        problems.extend(_check_reason(cid, why, cands))
+    return problems
+
+
+def _check_reason(cid: str, why: dict, cands: Dict[str, str]) -> List[str]:
+    """Validate a structured {"reason", "evidence"} decision (triage drop or hunter/sweeper clear)."""
+    reason, evidence = why.get("reason"), str(why.get("evidence", "")).strip()
+    if reason not in DROP_REASONS:
+        return ["%s: reason must be one of %s" % (cid, ", ".join(sorted(DROP_REASONS)))]
+    if reason == "duplicate":
+        other = evidence.split()[0].strip(".,;:()") if evidence else ""
+        if not _CANDIDATE.match(other):
+            return ["%s: duplicate needs the other candidate id as evidence" % cid]
+        if other not in cands:
+            return ["%s: duplicate of unknown candidate %s" % (cid, other)]
+    elif not _LOCATION.search(evidence):
+        return ["%s: evidence must cite a code location (path:line)" % cid]
+    return []
+
+
+def _refs(value) -> List[str]:
+    if isinstance(value, str):
+        return [value]
+    if isinstance(value, list):
+        return [str(v) for v in value if v]
+    return []
+
+
+def hunt_check(audit_dir: str) -> List[str]:
+    """Every selected or deferred candidate must be accounted for after hunting and sweeping.
+
+    A candidate counts as handled when a finding names it (`candidate` or `merged`) or a
+    hunter/sweeper `cleared` entry gives a reason and evidence. `escalate` hands a
+    candidate to a hunter; it is not an outcome.
+    """
+    d = Path(audit_dir)
+    if not (d / "triage.json").is_file():
+        return ["triage.json is missing"]
+    cands = candidates(d)
+    selected, deferred, _ = decisions(d)
+    handled: Dict[str, str] = {}
+    escalated: Dict[str, str] = {}
+    problems: List[str] = []
+    for f in sorted((d / "findings").glob("*.json")):
+        data = _load(f)
+        if not isinstance(data, dict):
+            continue
+        for e in data.get("findings", []) or []:
+            if isinstance(e, dict):
+                for cid in _refs(e.get("candidate")) + _refs(e.get("merged")):
+                    handled.setdefault(cid, f.name)
+        for c in data.get("cleared", []) or []:
+            if not isinstance(c, dict) or not c.get("candidate"):
+                problems.append("%s: every cleared entry needs a candidate id" % f.name)
+                continue
+            cid = str(c["candidate"])
+            if cands.get(cid) in LOGIC_PLAYBOOKS:
+                problems.extend("%s: %s" % (f.name, p) for p in _check_reason(cid, c, cands))
+            elif not c.get("reason"):
+                problems.append("%s: %s cleared without a reason" % (f.name, cid))
+            handled.setdefault(cid, f.name)
+        for c in data.get("escalate", []) or []:
+            cid = str(c.get("candidate")) if isinstance(c, dict) else str(c)
+            escalated.setdefault(cid, f.name)
+    for cid in sorted(set(handled) | set(escalated)):
+        if cid not in cands:
+            problems.append("%s (in %s) is not a known candidate" % (cid, handled.get(cid) or escalated[cid]))
+    for bucket, ids in (("selected", selected), ("deferred", deferred)):
+        for cid in ids:
+            if cid in handled:
+                continue
+            if cid in escalated:
+                problems.append("%s was escalated by %s but no hunter has traced it yet" % (cid, escalated[cid]))
+            else:
+                problems.append("%s (%s) has no outcome: name it in a finding's candidate/merged, or clear it with "
+                                "reason and evidence" % (cid, bucket))
     return problems
 
 

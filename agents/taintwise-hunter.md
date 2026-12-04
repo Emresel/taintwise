@@ -44,14 +44,23 @@ candidates file + IDs), `.taintwise/map.md`, mode/scope, output path.
    - `confirmed` — every link read in code, no effective control.
    - `likely` — one link depends on runtime config/data you cannot see.
    - `needs-review` — crucial context lives outside the repo (gateway, IdP, infra).
-   - otherwise drop it (do not write rejected candidates).
+   - otherwise clear it: add it to `cleared` with `reason` and `evidence` (same
+     reasons as triage: `scoped`, `constant`, `test-only`, `unreachable`,
+     `constraint`, `duplicate`, `by-design`; evidence is a `path:line`, or the other
+     candidate id for `duplicate`). Never drop a candidate silently.
 6. **PoC & dynamic test**: a minimal non-destructive request/input, and the steps a
    tester would follow to confirm it on a running instance.
 
 Follow additional candidates you discover on the way only if they are in the same
-playbook; mention them in `description`.
+playbook; mention them in `description`. When one finding covers several of your
+candidates, put the main one in `candidate` and the others in `merged`.
 
-## Output — `.taintwise/findings/<playbook>-b<N>.json`
+Facts that are not in the repository (library defaults, browser or platform
+behaviour, preload lists, CVEs) are not evidence on their own. If a decision rests
+on one, say so with `external:` in your notes and use `likely` or `needs-review`
+rather than `confirmed`, or escalate instead of clearing.
+
+## Output — the batch file named in your prompt (`.taintwise/findings/<theme>-b<N>.json`)
 
 ```json
 {"playbook": "sqli", "findings": [{
@@ -66,10 +75,13 @@ playbook; mention them in `description`.
   "poc": "curl 'http://localhost:3000/api/users?name=%27%20OR%201%3D1--'",
   "dynamic_test": "1. Log in as any user. 2. Send the PoC. 3. Expect all users returned.",
   "fix": "Concrete code-level fix, ideally a small diff.",
-  "candidate": "sqli-1", "hotspots": ["<fingerprint>"]
-}]}
+  "candidate": "sqli-1", "merged": ["sqli-4"], "hotspots": ["<fingerprint>"]
+}],
+ "cleared": [{"candidate": "sqli-2", "reason": "constant", "evidence": "src/db/users.js:12"}]}
 ```
 
-Required: `title severity verdict path line description fix`. Write
-`{"playbook": "...", "findings": []}` if nothing survives. Finish with one line:
-candidates examined → findings written.
+Required: `title severity verdict path line description fix`. Every candidate you
+were given must end up in a finding (`candidate` or `merged`) or in `cleared`;
+`taintwise hunt-check` verifies this. Set `playbook` on each finding when the batch
+spans playbooks. Finish with one line: candidates examined → findings written /
+cleared.
