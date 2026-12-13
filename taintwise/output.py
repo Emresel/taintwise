@@ -4,10 +4,10 @@ from __future__ import annotations
 
 import json
 from collections import Counter
-from typing import List, Sequence
+from typing import List, Optional, Sequence
 
 from . import __version__
-from .engine import SEVERITIES, Hotspot, Rule
+from .engine import SEVERITIES, Hotspot, Rule, ScanStats
 
 SARIF_LEVEL = {"critical": "error", "high": "error", "medium": "warning", "low": "note", "info": "note"}
 SARIF_SCORE = {"critical": "9.5", "high": "8.0", "medium": "5.5", "low": "3.0", "info": "1.0"}
@@ -19,17 +19,38 @@ def summary(hotspots: Sequence[Hotspot]) -> dict:
     return {s: c.get(s, 0) for s in reversed(SEVERITIES)}
 
 
-def to_json(hotspots: Sequence[Hotspot], root: str) -> str:
-    return json.dumps({
+def not_scanned(stats: Optional[ScanStats]) -> List[str]:
+    """One line per reason something was left out of the results."""
+    if stats is None:
+        return []
+    out = []
+    if stats.suppressed:
+        out.append("%d hotspot(s) hidden by inline `taintwise-ignore` markers" % len(stats.suppressed))
+    for reason, n in sorted(stats.skipped.items()):
+        out.append("%d file(s) skipped: %s" % (n, reason))
+    if stats.skipped_dirs:
+        shown = ", ".join(stats.skipped_dirs[:5]) + (", ..." if len(stats.skipped_dirs) > 5 else "")
+        out.append("%d folder(s) skipped as likely build output (scan inside git to include tracked ones): %s"
+                   % (len(stats.skipped_dirs), shown))
+    return out
+
+
+def to_json(hotspots: Sequence[Hotspot], root: str, stats: Optional[ScanStats] = None) -> str:
+    data = {
         "tool": "taintwise",
         "version": __version__,
         "root": root,
         "summary": summary(hotspots),
         "hotspots": [h.to_dict() for h in hotspots],
-    }, indent=2, ensure_ascii=False)
+    }
+    if stats is not None:
+        data["suppressed"] = [h.to_dict() for h in stats.suppressed]
+        data["skipped"] = dict(stats.skipped)
+        data["skipped_dirs"] = list(stats.skipped_dirs)
+    return json.dumps(data, indent=2, ensure_ascii=False)
 
 
-def to_text(hotspots: Sequence[Hotspot], color: bool = True) -> str:
+def to_text(hotspots: Sequence[Hotspot], color: bool = True, stats: Optional[ScanStats] = None) -> str:
     colors = {"critical": "\033[1;31m", "high": "\033[31m", "medium": "\033[33m", "low": "\033[36m", "info": "\033[2m"}
     reset = "\033[0m"
     out: List[str] = []
@@ -43,10 +64,19 @@ def to_text(hotspots: Sequence[Hotspot], color: bool = True) -> str:
     out.append("")
     counts = ", ".join("%s %d" % (k, v) for k, v in s.items() if v)
     out.append("%d hotspot(s)%s" % (len(hotspots), (": " + counts) if hotspots else " — clean"))
+    out += ["  note: " + n for n in not_scanned(stats)]
     return "\n".join(out)
 
 
-def to_markdown(hotspots: Sequence[Hotspot]) -> str:
+def _md_rows(hotspots: Sequence[Hotspot]) -> List[str]:
+    rows = ["| Sev | Rule | Location | Snippet |", "|---|---|---|---|"]
+    for h in hotspots:
+        snip = h.snippet.replace("|", "\\|").replace("`", "'")
+        rows.append("| %s | `%s` | `%s:%d` | `%s` |" % (ICON[h.severity], h.rule_id, h.path, h.line, snip))
+    return rows
+
+
+def to_markdown(hotspots: Sequence[Hotspot], stats: Optional[ScanStats] = None) -> str:
     s = summary(hotspots)
     lines = [
         "# taintwise pre-scan hotspots",
@@ -63,19 +93,20 @@ def to_markdown(hotspots: Sequence[Hotspot]) -> str:
     for h in hotspots:
         by_cat.setdefault(h.category, []).append(h)
     for cat in sorted(by_cat):
-        lines.append("## %s" % cat)
-        lines.append("")
-        lines.append("| Sev | Rule | Location | Snippet |")
-        lines.append("|---|---|---|---|")
-        for h in by_cat[cat]:
-            snip = h.snippet.replace("|", "\\|").replace("`", "'")
-            lines.append("| %s | `%s` | `%s:%d` | `%s` |" % (ICON[h.severity], h.rule_id, h.path, h.line, snip))
-        lines.append("")
+        lines += ["## %s" % cat, ""] + _md_rows(by_cat[cat]) + [""]
+    notes = not_scanned(stats)
+    if notes:
+        lines += ["## Not in the results above", ""] + ["- " + n for n in notes] + [""]
+    if stats is not None and stats.suppressed:
+        lines += ["### Hidden by inline markers", "",
+                  "> Markers are written by whoever wrote the code. Check that each one is justified.", ""]
+        lines += _md_rows(stats.suppressed) + [""]
     return "\n".join(lines)
 
 
-def to_sarif(hotspots: Sequence[Hotspot], rules: Sequence[Rule]) -> str:
-    used = {h.rule_id for h in hotspots}
+def to_sarif(hotspots: Sequence[Hotspot], rules: Sequence[Rule], stats: Optional[ScanStats] = None) -> str:
+    suppressed = list(stats.suppressed) if stats is not None else []
+    used = {h.rule_id for h in list(hotspots) + suppressed}
     rule_objs = []
     index = {}
     for r in rules:
@@ -99,8 +130,8 @@ def to_sarif(hotspots: Sequence[Hotspot], rules: Sequence[Rule]) -> str:
             },
         })
     results = []
-    for h in hotspots:
-        results.append({
+    for h, hidden in [(h, False) for h in hotspots] + [(h, True) for h in suppressed]:
+        result = {
             "ruleId": h.rule_id,
             "ruleIndex": index[h.rule_id],
             "level": SARIF_LEVEL[h.severity],
@@ -112,7 +143,10 @@ def to_sarif(hotspots: Sequence[Hotspot], rules: Sequence[Rule]) -> str:
                 }
             }],
             "partialFingerprints": {"taintwise/v1": h.fingerprint},
-        })
+        }
+        if hidden:
+            result["suppressions"] = [{"kind": "inSource", "justification": "taintwise-ignore marker"}]
+        results.append(result)
     return json.dumps({
         "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
         "version": "2.1.0",

@@ -10,8 +10,8 @@ from pathlib import Path
 from typing import List, Optional
 
 from . import __version__
-from .engine import SEVERITIES, load_rules, scan
-from .output import summary, to_json, to_markdown, to_sarif, to_text
+from .engine import SEVERITIES, ScanStats, load_rules, scan
+from .output import not_scanned, summary, to_json, to_markdown, to_sarif, to_text
 
 
 def _write(path: str, content: str) -> None:
@@ -22,23 +22,24 @@ def _write(path: str, content: str) -> None:
 
 def cmd_scan(args: argparse.Namespace) -> int:
     rules = load_rules(args.rules or [])
+    stats = ScanStats()
     hotspots = scan(args.path, rules, baseline=args.baseline, min_severity=args.min_severity,
-                    use_git=not args.no_git)
+                    use_git=not args.no_git, stats=stats, inline_suppress=not args.no_inline_suppress)
     root = str(Path(args.path).resolve())
 
     if args.out_dir:
         if os.path.basename(os.path.normpath(args.out_dir)) == ".taintwise":
             from .installer import exclude_from_git
             exclude_from_git(Path(args.out_dir).resolve().parent)
-        _write(os.path.join(args.out_dir, "hotspots.json"), to_json(hotspots, root))
-        _write(os.path.join(args.out_dir, "hotspots.md"), to_markdown(hotspots))
-        _write(os.path.join(args.out_dir, "hotspots.sarif"), to_sarif(hotspots, rules))
+        _write(os.path.join(args.out_dir, "hotspots.json"), to_json(hotspots, root, stats))
+        _write(os.path.join(args.out_dir, "hotspots.md"), to_markdown(hotspots, stats))
+        _write(os.path.join(args.out_dir, "hotspots.sarif"), to_sarif(hotspots, rules, stats))
 
     renderers = {
-        "text": lambda: to_text(hotspots, color=sys.stdout.isatty() and not os.environ.get("NO_COLOR")),
-        "json": lambda: to_json(hotspots, root),
-        "sarif": lambda: to_sarif(hotspots, rules),
-        "md": lambda: to_markdown(hotspots),
+        "text": lambda: to_text(hotspots, color=sys.stdout.isatty() and not os.environ.get("NO_COLOR"), stats=stats),
+        "json": lambda: to_json(hotspots, root, stats),
+        "sarif": lambda: to_sarif(hotspots, rules, stats),
+        "md": lambda: to_markdown(hotspots, stats),
     }
     rendered = renderers[args.format]()
     if args.output:
@@ -50,6 +51,8 @@ def cmd_scan(args: argparse.Namespace) -> int:
         s = summary(hotspots)
         print("taintwise: %d hotspot(s) -> %s  (%s)" % (
             len(hotspots), args.out_dir, ", ".join("%s %d" % (k, v) for k, v in s.items() if v) or "clean"))
+        for note in not_scanned(stats):
+            print("  note: " + note)
 
     if args.fail_on:
         floor = SEVERITIES.index(args.fail_on)
@@ -158,6 +161,8 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--fail-on", choices=SEVERITIES, help="exit 1 if any hotspot is at or above this severity")
     s.add_argument("--rules", action="append", help="extra rule file (JSON); repeatable")
     s.add_argument("--no-git", action="store_true", help="walk the filesystem instead of honoring .gitignore")
+    s.add_argument("--no-inline-suppress", action="store_true",
+                   help="ignore taintwise-ignore markers in the scanned code (use for untrusted changes, e.g. PRs)")
     s.set_defaults(func=cmd_scan)
 
     r = sub.add_parser("rules", help="list built-in rules")

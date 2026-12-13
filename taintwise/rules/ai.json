@@ -60,6 +60,7 @@
     {
       "id": "ai-reviewer-injection",
       "title": "Text addressed to AI reviewers or agents",
+      "unsuppressible": true,
       "playbook": "ai-llm",
       "category": "ai",
       "severity": "info",

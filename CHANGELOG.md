@@ -39,7 +39,27 @@ All notable changes to this project are documented here. The format follows
 - The skill says a chains file is optional when no chain is found.
 - Scouts no longer estimate how many files they covered; they report the searches run.
 
+### Security
+- Inline `taintwise-ignore` markers can be limited to rules (`taintwise-ignore: rule-a, rule-b`),
+  never silence `ai-reviewer-injection`, and are no longer silent: hidden hotspots are listed
+  in `hotspots.md`, the JSON output and SARIF (as suppressed results). New
+  `--no-inline-suppress` flag and Action input `inline-suppress` for untrusted changes.
+- The scanner no longer follows symlinks (they could point outside the repository) and
+  skips devices and FIFOs; reads are capped at 1 MB instead of trusting the file size
+  (a symlink to `/dev/zero` hung `--no-git` scans).
+- `secret-generic-assignment` no longer backtracks on long lines (80 KB line: 56 s → <0.3 s);
+  a test times every rule on long adversarial lines.
+
 ### Fixed
+- `taintwise report` reports wrong field types and unsafe paths (absolute, `..`, backticks)
+  as schema errors instead of crashing.
+- `triage-check` rejects `selected`/`deferred` given as a string instead of splitting it
+  into characters.
+- Skipped files are counted and shown (symlinks, over 1 MB, binary, special files,
+  output-named folders), so a clean result says what it did not read.
+- Git submodules are scanned. `dist`, `build`, `out`, `target`, `env` and `coverage` are
+  scanned when git tracks them.
+- The GitHub Action scans once instead of three times.
 - `AGENTS.md`: explains that the `.agents/` paths apply to installed projects, not
   the source repository, and lists the sweeper role.
 - Hunter output file name was given two ways (`<theme>-b<N>` vs `<playbook>-b<N>`).

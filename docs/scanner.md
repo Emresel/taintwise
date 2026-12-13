@@ -89,11 +89,20 @@ then fails only on new issues. As you fix old ones, remove them from the file.
 | Skip folders or files | Create `.taintwiseignore` with one pattern per line, e.g. `generated/` or `**/*.pb.go` |
 | Silence one line | Add a comment containing `taintwise-ignore` on that line |
 | Silence the next line | Add a comment `taintwise-ignore-next-line` above it |
+| Silence only some rules | `taintwise-ignore: cmdi-shell-exec, code-eval` (same for `-next-line`) |
+| Ignore all markers (untrusted PRs) | `--no-inline-suppress`, or `inline-suppress: false` in the Action |
 | Accept all current results | `taintwise baseline .` |
 | Add company-specific rules | `taintwise scan . --rules our-rules.json` ([how to write rules](writing-rules.md)) |
 
-Always skipped: `node_modules`, `vendor`, `dist`, `build`, virtual environments, minified
-files and lock files. Secrets are masked in all output.
+Hidden hotspots are still reported: listed in `hotspots.md` and the job summary, and in
+SARIF as suppressed results. Text aimed at AI reviewers (`ai-reviewer-injection`) cannot
+be silenced by a marker.
+
+Always skipped: `node_modules`, `vendor`, virtual environments, minified files, lock
+files, symlinks (they can point outside the repository) and non-regular files. `dist`,
+`build`, `out`, `target`, `env` and `coverage` are scanned when git tracks them and
+skipped otherwise. Files over 1 MB and binary files are skipped. Every skip is counted in
+the output, so a clean result says what it did not read. Secrets are masked in all output.
 
 ## Supported languages
 

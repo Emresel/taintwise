@@ -22,6 +22,9 @@ from .output import ICON, SARIF_LEVEL, SARIF_SCORE
 
 VERDICTS = ["confirmed", "likely", "needs-review", "rejected"]
 REQUIRED = ["title", "severity", "verdict", "path", "line", "description", "fix"]
+TEXT_FIELDS = ["title", "path", "description", "fix", "cwe", "entry", "source", "sink", "exploit", "poc",
+               "dynamic_test", "skeptic_notes", "playbook"]
+LIST_FIELDS = ["data_flow", "chain"]
 _BATCH = re.compile(r"-b\d+$")
 
 
@@ -35,6 +38,19 @@ def _read_json(path: Path) -> Tuple[Optional[object], Optional[str]]:
         return json.loads(path.read_text(encoding="utf-8")), None
     except (OSError, ValueError) as exc:
         return None, "%s: invalid JSON (%s)" % (path.name, exc)
+
+
+def _bad_path(path: str) -> Optional[str]:
+    """A finding's path must be a plain repo-relative path (it goes into SARIF and Markdown code spans)."""
+    if not path.strip():
+        return "is empty"
+    if path.startswith(("/", "\\")) or re.match(r"^[A-Za-z]:", path):
+        return "must be relative to the project root"
+    if ".." in re.split(r"[\\/]", path):
+        return "must not contain '..'"
+    if any(c in path for c in "`\n\r|"):
+        return "must not contain backticks, '|' or line breaks"
+    return None
 
 
 def load_findings(audit_dir: Path) -> Tuple[List[dict], List[str]]:
@@ -62,6 +78,16 @@ def load_findings(audit_dir: Path) -> Tuple[List[dict], List[str]]:
             missing = [k for k in REQUIRED if k not in e]
             if missing:
                 errors.append("%s: missing %s" % (where, ", ".join(missing)))
+                continue
+            bad = [k for k in TEXT_FIELDS if k in e and not isinstance(e[k], str)]
+            bad += [k for k in LIST_FIELDS if k in e and not (isinstance(e[k], list)
+                                                              and all(isinstance(x, str) for x in e[k]))]
+            if bad:
+                errors.append("%s: %s must be text (data_flow and chain: lists of text)" % (where, ", ".join(bad)))
+                continue
+            path_problem = _bad_path(e["path"])
+            if path_problem:
+                errors.append("%s: path %s" % (where, path_problem))
                 continue
             if e["severity"] not in SEVERITIES:
                 errors.append("%s: severity must be one of %s" % (where, SEVERITIES))

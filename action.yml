@@ -20,6 +20,12 @@ inputs:
   sarif-file:
     description: Where to write the SARIF report
     default: taintwise.sarif
+  inline-suppress:
+    description: >-
+      Honor taintwise-ignore markers in the scanned code (true/false). Markers are written by
+      whoever wrote the code, so a pull request can hide its own hotspots; set false to scan
+      untrusted changes strictly. Hidden hotspots are always listed in the job summary.
+    default: "true"
 outputs:
   sarif-file:
     description: Path of the SARIF report
@@ -35,12 +41,18 @@ runs:
         CS_MIN: ${{ inputs.min-severity }}
         CS_BASELINE: ${{ inputs.baseline }}
         CS_SARIF: ${{ inputs.sarif-file }}
+        CS_INLINE: ${{ inputs.inline-suppress }}
         PYTHONPATH: ${{ github.action_path }}
       run: |
-        args=(scan "$CS_PATH" --min-severity "$CS_MIN")
+        # One scan; SARIF, the job summary and the fail-on decision all come from it.
+        out="${RUNNER_TEMP:-/tmp}/taintwise-out"
+        args=(scan "$CS_PATH" --min-severity "$CS_MIN" --out-dir "$out" -q)
         [ -n "$CS_BASELINE" ] && args+=(--baseline "$CS_BASELINE")
-        python3 -m taintwise "${args[@]}" -f sarif -o "$CS_SARIF"
-        python3 -m taintwise "${args[@]}" -f md >> "$GITHUB_STEP_SUMMARY"
-        if [ -n "$CS_FAIL_ON" ]; then
-          python3 -m taintwise "${args[@]}" --fail-on "$CS_FAIL_ON" -f text
-        fi
+        [ "$CS_INLINE" = "false" ] && args+=(--no-inline-suppress)
+        [ -n "$CS_FAIL_ON" ] && args+=(--fail-on "$CS_FAIL_ON")
+        rc=0
+        python3 -m taintwise "${args[@]}" || rc=$?
+        mkdir -p "$(dirname "$CS_SARIF")"
+        cp "$out/hotspots.sarif" "$CS_SARIF"
+        cat "$out/hotspots.md" >> "$GITHUB_STEP_SUMMARY"
+        exit "$rc"

@@ -59,12 +59,30 @@ def candidates(audit_dir: Path) -> Dict[str, str]:
     return out
 
 
+def _id_list(value) -> List[str]:
+    # A bare string would otherwise be split into characters.
+    return [str(v) for v in value] if isinstance(value, list) else []
+
+
 def decisions(audit_dir: Path) -> Tuple[List[str], List[str], Dict[str, object]]:
     data = _load(audit_dir / "triage.json")
     if not isinstance(data, dict):
         return [], [], {}
     dropped = data.get("dropped") or {}
-    return list(data.get("selected") or []), list(data.get("deferred") or []), dropped if isinstance(dropped, dict) else {}
+    return _id_list(data.get("selected")), _id_list(data.get("deferred")), dropped if isinstance(dropped, dict) else {}
+
+
+def _shape_problems(audit_dir: Path) -> List[str]:
+    data = _load(audit_dir / "triage.json")
+    if not isinstance(data, dict):
+        return ["triage.json is not a JSON object"]
+    problems = []
+    for key in ("selected", "deferred"):
+        if data.get(key) is not None and not isinstance(data[key], list):
+            problems.append("%s must be a list of candidate ids" % key)
+    if data.get("dropped") is not None and not isinstance(data["dropped"], dict):
+        problems.append("dropped must be an object: {candidate id: reason}")
+    return problems
 
 
 def check(audit_dir: str) -> List[str]:
@@ -74,7 +92,7 @@ def check(audit_dir: str) -> List[str]:
         return ["triage.json is missing"]
     cands = candidates(d)
     selected, deferred, dropped = decisions(d)
-    problems: List[str] = []
+    problems: List[str] = _shape_problems(d)
 
     seen: Dict[str, str] = {}
     for bucket, ids in (("selected", selected), ("deferred", deferred), ("dropped", list(dropped))):
