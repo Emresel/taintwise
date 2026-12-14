@@ -155,6 +155,7 @@ class TestEngineFeatures(unittest.TestCase):
     @unittest.skipUnless(os.name == "posix", "needs POSIX symlinks and /dev/zero")
     def test_symlinks_and_special_files_are_not_read(self):
         import subprocess
+
         from taintwise.engine import ScanStats
         outside = Path(tempfile.mkdtemp())
         try:
@@ -180,6 +181,7 @@ class TestEngineFeatures(unittest.TestCase):
 
     def test_output_named_dirs_scanned_only_when_tracked(self):
         import subprocess
+
         from taintwise.engine import ScanStats
         (self.tmp / "build").mkdir()
         (self.tmp / "build" / "a.py").write_text("eval(x)\n")  # taintwise-ignore
