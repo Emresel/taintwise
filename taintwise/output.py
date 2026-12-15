@@ -105,8 +105,10 @@ def to_markdown(hotspots: Sequence[Hotspot], stats: Optional[ScanStats] = None) 
 
 
 def to_sarif(hotspots: Sequence[Hotspot], rules: Sequence[Rule], stats: Optional[ScanStats] = None) -> str:
-    suppressed = list(stats.suppressed) if stats is not None else []
-    used = {h.rule_id for h in list(hotspots) + suppressed}
+    # Suppressed hotspots stay out of the results: GitHub code scanning ignores the SARIF
+    # `suppressions` property and would open an alert for each one. Only their count is kept.
+    suppressed = len(stats.suppressed) if stats is not None else 0
+    used = {h.rule_id for h in hotspots}
     rule_objs = []
     index = {}
     for r in rules:
@@ -130,8 +132,8 @@ def to_sarif(hotspots: Sequence[Hotspot], rules: Sequence[Rule], stats: Optional
             },
         })
     results = []
-    for h, hidden in [(h, False) for h in hotspots] + [(h, True) for h in suppressed]:
-        result = {
+    for h in hotspots:
+        results.append({
             "ruleId": h.rule_id,
             "ruleIndex": index[h.rule_id],
             "level": SARIF_LEVEL[h.severity],
@@ -143,10 +145,7 @@ def to_sarif(hotspots: Sequence[Hotspot], rules: Sequence[Rule], stats: Optional
                 }
             }],
             "partialFingerprints": {"taintwise/v1": h.fingerprint},
-        }
-        if hidden:
-            result["suppressions"] = [{"kind": "inSource", "justification": "taintwise-ignore marker"}]
-        results.append(result)
+        })
     return json.dumps({
         "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
         "version": "2.1.0",
@@ -158,5 +157,6 @@ def to_sarif(hotspots: Sequence[Hotspot], rules: Sequence[Rule], stats: Optional
                 "rules": rule_objs,
             }},
             "results": results,
+            "properties": {"taintwise/inlineSuppressed": suppressed},
         }],
     }, indent=2, ensure_ascii=False)

@@ -145,8 +145,10 @@ class TestEngineFeatures(unittest.TestCase):
         self.assertIn((3, "ai-reviewer-injection"), found)  # cannot be silenced by the text it flags
         self.assertEqual([(h.line, h.rule_id) for h in stats.suppressed], [(2, "cmdi-shell-exec")])
         sarif = json.loads(to_sarif(scan(str(self.tmp), RULES, use_git=False), RULES, stats))
-        hidden = [r for r in sarif["runs"][0]["results"] if r.get("suppressions")]
-        self.assertEqual(len(hidden), 1)
+        # GitHub code scanning ignores `suppressions`, so hidden hotspots are only counted
+        self.assertNotIn((2, "cmdi-shell-exec"), {(r["locations"][0]["physicalLocation"]["region"]["startLine"],
+                                                  r["ruleId"]) for r in sarif["runs"][0]["results"]})
+        self.assertEqual(sarif["runs"][0]["properties"]["taintwise/inlineSuppressed"], 1)
         self.assertEqual(main(["scan", str(self.tmp), "--no-git", "-f", "json", "-o", str(self.tmp / "o.json"),
                                "--no-inline-suppress"]), 0)
         data = json.loads((self.tmp / "o.json").read_text())
