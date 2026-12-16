@@ -154,6 +154,17 @@ class TestEngineFeatures(unittest.TestCase):
         data = json.loads((self.tmp / "o.json").read_text())
         self.assertIn((2, "cmdi-shell-exec"), {(h["line"], h["rule_id"]) for h in data["hotspots"]})
 
+    def test_suppressed_listed_in_json_not_in_sarif(self):
+        (self.tmp / "a.py").write_text("import os\n" + "os." + "system(cmd)  # taintwise-ignore\n")
+        self.assertEqual(main(["scan", str(self.tmp), "--no-git", "-f", "json", "-o", str(self.tmp / "o.json")]), 0)
+        data = json.loads((self.tmp / "o.json").read_text())
+        self.assertEqual(data["hotspots"], [])
+        self.assertEqual([(h["line"], h["rule_id"]) for h in data["suppressed"]], [(2, "cmdi-shell-exec")])
+        self.assertEqual(main(["scan", str(self.tmp), "--no-git", "-f", "sarif", "-o", str(self.tmp / "o.sarif")]), 0)
+        run = json.loads((self.tmp / "o.sarif").read_text())["runs"][0]
+        self.assertEqual(run["results"], [])
+        self.assertEqual(run["properties"]["taintwise/inlineSuppressed"], 1)
+
     @unittest.skipUnless(os.name == "posix", "needs POSIX symlinks and /dev/zero")
     def test_symlinks_and_special_files_are_not_read(self):
         import subprocess
