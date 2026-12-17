@@ -94,8 +94,9 @@ then fails only on new issues. As you fix old ones, remove them from the file.
 | Accept all current results | `taintwise baseline .` |
 | Add company-specific rules | `taintwise scan . --rules our-rules.json` ([how to write rules](writing-rules.md)) |
 
-Hidden hotspots are still reported: listed in `hotspots.md` and the job summary, and in
-SARIF as suppressed results. Text aimed at AI reviewers (`ai-reviewer-injection`) cannot
+Hidden hotspots are still reported: listed in `hotspots.md`, the JSON output and the job
+summary. SARIF only counts them (`taintwise/inlineSuppressed` in the run properties),
+because GitHub code scanning ignores SARIF suppressions and would open an alert for each. Text aimed at AI reviewers (`ai-reviewer-injection`) cannot
 be silenced by a marker.
 
 Always skipped: `node_modules`, `vendor`, virtual environments, minified files, lock
