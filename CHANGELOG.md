@@ -42,7 +42,7 @@ All notable changes to this project are documented here. The format follows
 ### Security
 - Inline `taintwise-ignore` markers can be limited to rules (`taintwise-ignore: rule-a, rule-b`),
   never silence `ai-reviewer-injection`, and are no longer silent: hidden hotspots are listed
-  in `hotspots.md`, the JSON output and SARIF (as suppressed results). New
+  in `hotspots.md`, the JSON output and the job summary, and counted in SARIF. New
   `--no-inline-suppress` flag and Action input `inline-suppress` for untrusted changes.
 - The scanner no longer follows symlinks (they could point outside the repository) and
   skips devices and FIFOs; reads are capped at 1 MB instead of trusting the file size
