@@ -36,7 +36,7 @@ install the tool once, then add it to each project (works on macOS, Linux and
 Windows; needs Python 3.9+):
 
 ```bash
-pipx install git+https://github.com/Emresel/taintwise@v0.5.0
+pipx install taintwise
 ```
 
 ```bash
@@ -120,7 +120,7 @@ needs no setup and takes seconds. Add it to GitHub Actions:
 Or run it locally:
 
 ```bash
-pipx install git+https://github.com/Emresel/taintwise@v0.5.0
+pipx install taintwise
 ```
 
 ```bash

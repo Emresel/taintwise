@@ -11,7 +11,7 @@ hotspot before anything reaches the report.
 ## Install
 
 ```bash
-pipx install git+https://github.com/Emresel/taintwise
+pipx install taintwise
 ```
 
 Or without installing, from a clone:

@@ -14,7 +14,7 @@ To update later: `/plugin marketplace update taintwise`.
 **Any agent, one project at a time** (macOS, Linux, Windows; Python 3.9+):
 
 ```bash
-pipx install git+https://github.com/Emresel/taintwise
+pipx install taintwise
 ```
 
 ```bash
