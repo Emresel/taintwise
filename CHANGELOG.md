@@ -6,8 +6,15 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.5.1] — 2026-12-18
+
 ### Changed
 - Install docs use PyPI (`pipx install taintwise`) instead of the git URL.
+- The README presents taintwise as built for Claude Code; other agents are marked
+  experimental.
+- README links are absolute, so they work on PyPI; badges for PyPI, CI, Python and
+  license.
+- Issue chooser links to GitHub Discussions for questions.
 
 ## [0.5.0] — 2026-12-18
 
@@ -132,7 +139,8 @@ First public release.
 - `install.sh` for per-project installs (Claude Code and `AGENTS.md`-aware agents).
 - GitHub Action with SARIF output and job summary.
 
-[Unreleased]: https://github.com/Emresel/taintwise/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/Emresel/taintwise/compare/v0.5.1...HEAD
+[0.5.1]: https://github.com/Emresel/taintwise/releases/tag/v0.5.1
 [0.5.0]: https://github.com/Emresel/taintwise/releases/tag/v0.5.0
 [0.4.0]: https://github.com/Emresel/taintwise/releases/tag/v0.4.0
 [0.3.0]: https://github.com/Emresel/taintwise/releases/tag/v0.3.0

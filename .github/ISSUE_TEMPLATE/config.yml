@@ -3,3 +3,6 @@ contact_links:
   - name: Report a security vulnerability in taintwise
     url: https://github.com/Emresel/taintwise/security/advisories/new
     about: Please report security issues privately.
+  - name: Questions and ideas
+    url: https://github.com/Emresel/taintwise/discussions
+    about: Ask how to use taintwise or share ideas in Discussions.
