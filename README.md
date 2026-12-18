@@ -36,7 +36,7 @@ install the tool once, then add it to each project (works on macOS, Linux and
 Windows; needs Python 3.9+):
 
 ```bash
-pipx install git+https://github.com/Emresel/taintwise
+pipx install git+https://github.com/Emresel/taintwise@v0.5.0
 ```
 
 ```bash
@@ -112,7 +112,7 @@ matching only (it can't trace data flow, so expect some false positives), but it
 needs no setup and takes seconds. Add it to GitHub Actions:
 
 ```yaml
-- uses: Emresel/taintwise@v0.4.0
+- uses: Emresel/taintwise@v0.5.0
   with:
     fail-on: high
 ```
@@ -120,7 +120,7 @@ needs no setup and takes seconds. Add it to GitHub Actions:
 Or run it locally:
 
 ```bash
-pipx install git+https://github.com/Emresel/taintwise
+pipx install git+https://github.com/Emresel/taintwise@v0.5.0
 ```
 
 ```bash

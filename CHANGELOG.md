@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.5.0] — 2026-12-18
+
 ### Added
 - Second benchmark: `benchmark/teamdocs/`, a multi-tenant Django + DRF app with 15
   known vulnerabilities (7 logic / authorization: IDOR, unauthenticated export,
@@ -38,6 +40,8 @@ All notable changes to this project are documented here. The format follows
   a finding, instead of only noting it.
 - The skill says a chains file is optional when no chain is found.
 - Scouts no longer estimate how many files they covered; they report the searches run.
+- GitHub releases include the wheel and sdist.
+- The README's `pipx` install is pinned to the release tag instead of `main`.
 
 ### Security
 - Inline `taintwise-ignore` markers can be limited to rules (`taintwise-ignore: rule-a, rule-b`),
@@ -125,6 +129,8 @@ First public release.
 - `install.sh` for per-project installs (Claude Code and `AGENTS.md`-aware agents).
 - GitHub Action with SARIF output and job summary.
 
+[Unreleased]: https://github.com/Emresel/taintwise/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/Emresel/taintwise/releases/tag/v0.5.0
 [0.4.0]: https://github.com/Emresel/taintwise/releases/tag/v0.4.0
 [0.3.0]: https://github.com/Emresel/taintwise/releases/tag/v0.3.0
 [0.2.0]: https://github.com/Emresel/taintwise/releases/tag/v0.2.0
