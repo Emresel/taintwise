@@ -118,7 +118,7 @@ matching only (it can't trace data flow, so expect some false positives), but it
 needs no setup and takes seconds. Add it to GitHub Actions:
 
 ```yaml
-- uses: Emresel/taintwise@v0.5.1
+- uses: Emresel/taintwise@v0.5.2
   with:
     fail-on: high
 ```

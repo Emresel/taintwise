@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.5.2] — 2026-12-19
+
 ### Fixed
 - `hunt-check` reads findings files written as a bare list, as `taintwise report` does;
   candidates named in them no longer show as missing.
@@ -149,7 +151,8 @@ First public release.
 - `install.sh` for per-project installs (Claude Code and `AGENTS.md`-aware agents).
 - GitHub Action with SARIF output and job summary.
 
-[Unreleased]: https://github.com/Emresel/taintwise/compare/v0.5.1...HEAD
+[Unreleased]: https://github.com/Emresel/taintwise/compare/v0.5.2...HEAD
+[0.5.2]: https://github.com/Emresel/taintwise/releases/tag/v0.5.2
 [0.5.1]: https://github.com/Emresel/taintwise/releases/tag/v0.5.1
 [0.5.0]: https://github.com/Emresel/taintwise/releases/tag/v0.5.0
 [0.4.0]: https://github.com/Emresel/taintwise/releases/tag/v0.4.0
