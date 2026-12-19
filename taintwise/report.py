@@ -16,9 +16,11 @@ import re
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
-from . import __version__
-from .engine import SEVERITIES
-from .output import ICON, SARIF_LEVEL, SARIF_SCORE
+from . import HOMEPAGE, __version__
+from .engine import SEVERITIES, severity_rank
+from .jsonfile import read_json
+from .output import ICON, SARIF_LEVEL, SARIF_SCHEMA, SARIF_SCORE
+from .triage import counts as triage_counts
 
 VERDICTS = ["confirmed", "likely", "needs-review", "rejected"]
 REQUIRED = ["title", "severity", "verdict", "path", "line", "description", "fix"]
@@ -26,18 +28,12 @@ TEXT_FIELDS = ["title", "path", "description", "fix", "cwe", "entry", "source", 
                "dynamic_test", "skeptic_notes", "playbook"]
 LIST_FIELDS = ["data_flow", "chain"]
 _BATCH = re.compile(r"-b\d+$")
+FINDING_ID_HEX_CHARS = 8
 
 
 def _fid(f: dict) -> str:
     key = "%s|%s|%s|%s" % (f.get("cwe", ""), f["path"], f["line"], f["title"].strip().lower())
-    return "TW-" + hashlib.sha256(key.encode()).hexdigest()[:8].upper()
-
-
-def _read_json(path: Path) -> Tuple[Optional[object], Optional[str]]:
-    try:
-        return json.loads(path.read_text(encoding="utf-8")), None
-    except (OSError, ValueError) as exc:
-        return None, "%s: invalid JSON (%s)" % (path.name, exc)
+    return "TW-" + hashlib.sha256(key.encode()).hexdigest()[:FINDING_ID_HEX_CHARS].upper()
 
 
 def _bad_path(path: str) -> Optional[str]:
@@ -53,100 +49,120 @@ def _bad_path(path: str) -> Optional[str]:
     return None
 
 
+def _entry_problem(e: object) -> Optional[str]:
+    """Why a finding entry cannot be used, or None when it is valid."""
+    if not isinstance(e, dict):
+        return "finding must be an object"
+    missing = [k for k in REQUIRED if k not in e]
+    if missing:
+        return "missing %s" % ", ".join(missing)
+    bad = [k for k in TEXT_FIELDS if k in e and not isinstance(e[k], str)]
+    bad += [k for k in LIST_FIELDS if k in e and not (isinstance(e[k], list) and all(isinstance(x, str) for x in e[k]))]
+    if bad:
+        return "%s must be text (data_flow and chain: lists of text)" % ", ".join(bad)
+    path_problem = _bad_path(e["path"])
+    if path_problem:
+        return "path %s" % path_problem
+    if e["severity"] not in SEVERITIES:
+        return "severity must be one of %s" % SEVERITIES
+    if e["verdict"] not in VERDICTS:
+        return "verdict must be one of %s" % VERDICTS
+    try:
+        int(e["line"])
+    except (TypeError, ValueError):
+        return "line must be an integer"
+    return None
+
+
+def _file_entries(path: Path) -> Tuple[str, list, Optional[str]]:
+    """(playbook, entries, error) for one findings file; a bare list is accepted too."""
+    data, err = read_json(path)
+    if err:
+        return "", [], err
+    playbook = _BATCH.sub("", path.stem)
+    entries = data
+    if isinstance(data, dict):
+        playbook = data.get("playbook") or playbook
+        entries = data.get("findings", [])
+    if not isinstance(entries, list):
+        return playbook, [], "%s: expected a list under 'findings'" % path.name
+    return playbook, entries, None
+
+
 def load_findings(audit_dir: Path) -> Tuple[List[dict], List[str]]:
     errors: List[str] = []
     items: List[dict] = []
     for f in sorted((audit_dir / "findings").glob("*.json")):
-        data, err = _read_json(f)
+        playbook, entries, err = _file_entries(f)
         if err:
             errors.append(err)
             continue
-        playbook = _BATCH.sub("", f.stem)
-        if isinstance(data, dict):
-            playbook = data.get("playbook") or playbook
-            entries = data.get("findings", [])
-        else:
-            entries = data
-        if not isinstance(entries, list):
-            errors.append("%s: expected a list under 'findings'" % f.name)
-            continue
         for i, e in enumerate(entries):
-            where = "%s[%d]" % (f.name, i)
-            if not isinstance(e, dict):
-                errors.append("%s: finding must be an object" % where)
+            problem = _entry_problem(e)
+            if problem:
+                errors.append("%s[%d]: %s" % (f.name, i, problem))
                 continue
-            missing = [k for k in REQUIRED if k not in e]
-            if missing:
-                errors.append("%s: missing %s" % (where, ", ".join(missing)))
-                continue
-            bad = [k for k in TEXT_FIELDS if k in e and not isinstance(e[k], str)]
-            bad += [k for k in LIST_FIELDS if k in e and not (isinstance(e[k], list)
-                                                              and all(isinstance(x, str) for x in e[k]))]
-            if bad:
-                errors.append("%s: %s must be text (data_flow and chain: lists of text)" % (where, ", ".join(bad)))
-                continue
-            path_problem = _bad_path(e["path"])
-            if path_problem:
-                errors.append("%s: path %s" % (where, path_problem))
-                continue
-            if e["severity"] not in SEVERITIES:
-                errors.append("%s: severity must be one of %s" % (where, SEVERITIES))
-                continue
-            if e["verdict"] not in VERDICTS:
-                errors.append("%s: verdict must be one of %s" % (where, VERDICTS))
-                continue
-            try:
-                e["line"] = int(e["line"])
-            except (TypeError, ValueError):
-                errors.append("%s: line must be an integer" % where)
-                continue
-            e.setdefault("playbook", playbook)
-            items.append(e)
+            item = dict(e, line=int(e["line"]))
+            item.setdefault("playbook", playbook)
+            items.append(item)
     return items, errors
 
 
+def _verdict_rank(verdict: str) -> int:
+    """0 for confirmed (strongest) up to rejected."""
+    return VERDICTS.index(verdict)
+
+
 def merge(items: List[dict]) -> List[dict]:
+    """One finding per id (the most severe, then most certain), without rejected ones."""
     best: Dict[str, dict] = {}
-    rank_v = {v: i for i, v in enumerate(VERDICTS)}
     for e in items:
-        e["id"] = _fid(e)
+        e = dict(e, id=_fid(e))
         cur = best.get(e["id"])
-        if cur is None or (SEVERITIES.index(e["severity"]), -rank_v[e["verdict"]]) > \
-                (SEVERITIES.index(cur["severity"]), -rank_v[cur["verdict"]]):
+        if cur is None or (severity_rank(e["severity"]), -_verdict_rank(e["verdict"])) > \
+                (severity_rank(cur["severity"]), -_verdict_rank(cur["verdict"])):
             best[e["id"]] = e
     out = [e for e in best.values() if e["verdict"] != "rejected"]
-    out.sort(key=lambda e: (-SEVERITIES.index(e["severity"]), rank_v[e["verdict"]], e["path"], e["line"]))
+    out.sort(key=lambda e: (-severity_rank(e["severity"]), _verdict_rank(e["verdict"]), e["path"], e["line"]))
     return out
 
 
-def coverage(audit_dir: Path, items: List[dict]) -> List[dict]:
-    """One row per playbook: planned/skipped, candidates, findings kept/rejected."""
-    plan, _ = _read_json(audit_dir / "plan.json") if (audit_dir / "plan.json").is_file() else (None, None)
-    plan = plan if isinstance(plan, dict) else {}
-    rows: Dict[str, dict] = {}
-    for pb in plan.get("playbooks", []):
-        rows[pb] = {"playbook": pb, "status": "planned", "candidates": None, "selected": None, "kept": 0, "rejected": 0, "note": ""}
-    for pb, why in (plan.get("skipped") or {}).items():
-        rows[pb] = {"playbook": pb, "status": "skipped", "candidates": None, "selected": None, "kept": 0, "rejected": 0, "note": str(why)}
-    from .triage import counts as triage_counts
+def _row(playbook: str, status: str, note: str = "") -> dict:
+    return {"playbook": playbook, "status": status, "candidates": None, "selected": None,
+            "kept": 0, "rejected": 0, "note": note}
+
+
+def _plan(audit_dir: Path) -> dict:
+    plan, _ = read_json(audit_dir / "plan.json")
+    return plan if isinstance(plan, dict) else {}
+
+
+def _add_candidates(rows: Dict[str, dict], audit_dir: Path) -> None:
     has_triage = (audit_dir / "triage.json").is_file()
     tc = triage_counts(audit_dir) if has_triage else {}
     for f in sorted((audit_dir / "candidates").glob("*.json")):
-        data, _ = _read_json(f)
-        pb = (data or {}).get("playbook", f.stem) if isinstance(data, dict) else f.stem
-        row = rows.setdefault(pb, {"playbook": pb, "status": "planned", "candidates": None, "selected": None,
-                                   "kept": 0, "rejected": 0, "note": ""})
-        cands = data.get("candidates", []) if isinstance(data, dict) else []
-        cands = cands if isinstance(cands, list) else []
-        row["candidates"] = len(cands)
+        data, _ = read_json(f)
+        data = data if isinstance(data, dict) else {}
+        pb = data.get("playbook", f.stem)
+        row = rows.setdefault(pb, _row(pb, "planned"))
+        cands = data.get("candidates", [])
+        row["candidates"] = len(cands) if isinstance(cands, list) else 0
         if has_triage:
             c = tc.get(pb, {})
             row["selected"] = c.get("selected", 0)
             row["swept"] = c.get("deferred", 0)
         row["status"] = "traced" if (row["selected"] or row.get("swept")) else "scouted"
+
+
+def coverage(audit_dir: Path, items: List[dict]) -> List[dict]:
+    """One row per playbook: planned/skipped, candidates, findings kept/rejected."""
+    plan = _plan(audit_dir)
+    rows: Dict[str, dict] = {pb: _row(pb, "planned") for pb in plan.get("playbooks", [])}
+    for pb, why in (plan.get("skipped") or {}).items():
+        rows[pb] = _row(pb, "skipped", str(why))
+    _add_candidates(rows, audit_dir)
     for e in items:
-        row = rows.setdefault(e["playbook"], {"playbook": e["playbook"], "status": "hunted", "candidates": None,
-                                              "selected": None, "kept": 0, "rejected": 0, "note": ""})
+        row = rows.setdefault(e["playbook"], _row(e["playbook"], "hunted"))
         row["status"] = "hunted"
         row["rejected" if e["verdict"] == "rejected" else "kept"] += 1
     return sorted(rows.values(), key=lambda r: (r["status"] == "skipped", r["playbook"]))
@@ -156,77 +172,101 @@ def _esc(s: str) -> str:
     return str(s).replace("|", "\\|").replace("\n", " ")
 
 
-def _md(findings: List[dict], items: List[dict], cov: List[dict], project: str, summary: str) -> str:
+def _dash(v: object) -> object:
+    return "—" if v is None else v
+
+
+def _md_header(findings: List[dict], items: List[dict], cov: List[dict], project: str, summary: str) -> List[str]:
     rejected = sum(1 for e in items if e["verdict"] == "rejected")
     total_cands = sum(r["candidates"] or 0 for r in cov)
     traced = sum(r.get("selected") or 0 for r in cov)
     swept = sum(r.get("swept") or 0 for r in cov)
+    scope = ""
+    if total_cands:
+        scope = "Scouts proposed %d candidate sites; %d were traced in depth%s (see the coverage appendix)." % (
+            total_cands, traced, " and %d checked in a quick sweep" % swept if swept else "")
     counts = {s: sum(1 for f in findings if f["severity"] == s) for s in reversed(SEVERITIES)}
     lines = [
         "# Security report — %s" % project, "",
         "_Generated by taintwise %s. Each finding was traced by a hunter agent and then" % __version__,
-        "challenged by a skeptic, who rejected %d. %s_" % (rejected, (
-            "Scouts proposed %d candidate sites; %d were traced in depth%s (see the coverage appendix)." % (
-                total_cands, traced, " and %d checked in a quick sweep" % swept if swept else "")
-            if total_cands else "")), "",
+        "challenged by a skeptic, who rejected %d. %s_" % (rejected, scope), "",
         "## Executive summary", "",
-        summary.strip() if summary.strip() else "_No summary provided (`.taintwise/summary.md`)._", "",
+        summary.strip() or "_No summary provided (`.taintwise/summary.md`)._", "",
         "| Severity | Count |", "|---|---|",
     ]
-    lines += ["| %s %s | %d |" % (ICON[s], s, n) for s, n in counts.items()]
-    lines += ["", "## Vulnerability index", "",
-              "| ID | Severity | Verdict | Title | Location | Playbook |", "|---|---|---|---|---|---|"]
+    return lines + ["| %s %s | %d |" % (ICON[s], s, n) for s, n in counts.items()]
+
+
+def _md_index(findings: List[dict]) -> List[str]:
+    lines = ["## Vulnerability index", "",
+             "| ID | Severity | Verdict | Title | Location | Playbook |", "|---|---|---|---|---|---|"]
     for f in findings:
         lines.append("| [%s](#%s) | %s %s | %s | %s | `%s:%d` | %s |" % (
             f["id"], f["id"].lower(), ICON[f["severity"]], f["severity"], f["verdict"],
             _esc(f["title"]), f["path"], f["line"], f.get("playbook", "")))
     if not findings:
         lines.append("| — | — | — | No findings survived verification | — | — |")
-    lines.append("")
+    return lines
 
-    for sev in reversed(SEVERITIES):
-        group = [f for f in findings if f["severity"] == sev]
-        if not group:
-            continue
-        lines += ["## %s %s" % (ICON[sev], sev.capitalize()), ""]
-        for f in group:
-            lines += ['<a id="%s"></a>' % f["id"].lower(), "### %s — %s" % (f["id"], f["title"]), ""]
-            meta = ["**Verdict:** %s" % f["verdict"]]
-            if f.get("cwe"):
-                meta.append("**CWE:** %s" % f["cwe"])
-            meta.append("**Location:** `%s:%d`" % (f["path"], f["line"]))
-            if f.get("entry"):
-                meta.append("**Entry point:** `%s`" % f["entry"])
-            lines += [" · ".join(meta), "", f["description"].strip(), ""]
-            if f.get("chain"):
-                lines += ["**Chains:** " + ", ".join("[%s](#%s)" % (c, c.lower()) for c in f["chain"]), ""]
-            if f.get("source") or f.get("sink"):
-                lines += ["**Source → sink:** `%s` → `%s`" % (f.get("source", "?"), f.get("sink", "?")), ""]
-            if f.get("data_flow"):
-                lines += ["**Data flow:**", ""]
-                lines += ["%d. %s" % (i + 1, step) for i, step in enumerate(f["data_flow"])]
-                lines.append("")
-            if f.get("exploit"):
-                lines += ["**Impact / exploitation:**", "", f["exploit"].strip(), ""]
-            if f.get("poc"):
-                lines += ["**Proof of concept:**", "", "```", f["poc"].strip(), "```", ""]
-            if f.get("dynamic_test"):
-                lines += ["**How to verify on a running instance:**", "", f["dynamic_test"].strip(), ""]
-            lines += ["**Fix:**", "", f["fix"].strip(), ""]
-            if f.get("skeptic_notes"):
-                lines += ["<details><summary>Skeptic review</summary>", "", f["skeptic_notes"].strip(), "",
-                          "</details>", ""]
 
-    lines += ["## Appendix: coverage", "",
-              "| Playbook | Status | Candidates | Traced | Swept | Findings kept | Rejected | Note |",
-              "|---|---|---|---|---|---|---|---|"]
-    dash = lambda v: "—" if v is None else v
+def _md_meta(f: dict) -> str:
+    meta = ["**Verdict:** %s" % f["verdict"]]
+    if f.get("cwe"):
+        meta.append("**CWE:** %s" % f["cwe"])
+    meta.append("**Location:** `%s:%d`" % (f["path"], f["line"]))
+    if f.get("entry"):
+        meta.append("**Entry point:** `%s`" % f["entry"])
+    return " · ".join(meta)
+
+
+def _md_section(title: str, body: str, fence: bool = False) -> List[str]:
+    body = body.strip()
+    return ["**%s:**" % title, ""] + (["```", body, "```"] if fence else [body]) + [""]
+
+
+def _md_finding(f: dict) -> List[str]:
+    lines = ['<a id="%s"></a>' % f["id"].lower(), "### %s — %s" % (f["id"], f["title"]), "",
+             _md_meta(f), "", f["description"].strip(), ""]
+    if f.get("chain"):
+        lines += ["**Chains:** " + ", ".join("[%s](#%s)" % (c, c.lower()) for c in f["chain"]), ""]
+    if f.get("source") or f.get("sink"):
+        lines += ["**Source → sink:** `%s` → `%s`" % (f.get("source", "?"), f.get("sink", "?")), ""]
+    if f.get("data_flow"):
+        lines += ["**Data flow:**", ""] + ["%d. %s" % (i + 1, step) for i, step in enumerate(f["data_flow"])] + [""]
+    if f.get("exploit"):
+        lines += _md_section("Impact / exploitation", f["exploit"])
+    if f.get("poc"):
+        lines += _md_section("Proof of concept", f["poc"], fence=True)
+    if f.get("dynamic_test"):
+        lines += _md_section("How to verify on a running instance", f["dynamic_test"])
+    lines += _md_section("Fix", f["fix"])
+    if f.get("skeptic_notes"):
+        lines += ["<details><summary>Skeptic review</summary>", "", f["skeptic_notes"].strip(), "", "</details>", ""]
+    return lines
+
+
+def _md_coverage(cov: List[dict]) -> List[str]:
+    lines = ["## Appendix: coverage", "",
+             "| Playbook | Status | Candidates | Traced | Swept | Findings kept | Rejected | Note |",
+             "|---|---|---|---|---|---|---|---|"]
     for r in cov:
         lines.append("| %s | %s | %s | %s | %s | %d | %d | %s |" % (
-            r["playbook"], r["status"], dash(r["candidates"]), dash(r.get("selected")), dash(r.get("swept")),
+            r["playbook"], r["status"], _dash(r["candidates"]), _dash(r.get("selected")), _dash(r.get("swept")),
             r["kept"], r["rejected"], _esc(r["note"])))
     if not cov:
         lines.append("| — | no plan or candidate files found | — | — | — | — | — | — |")
+    return lines
+
+
+def _md(findings: List[dict], items: List[dict], cov: List[dict], project: str, summary: str) -> str:
+    lines = _md_header(findings, items, cov, project, summary) + [""] + _md_index(findings) + [""]
+    for sev in reversed(SEVERITIES):
+        group = [f for f in findings if f["severity"] == sev]
+        if group:
+            lines += ["## %s %s" % (ICON[sev], sev.capitalize()), ""]
+            for f in group:
+                lines += _md_finding(f)
+    lines += _md_coverage(cov)
     lines += ["", "_Static analysis finds likely vulnerabilities; it cannot prove their absence._"]
     return "\n".join(lines)
 
@@ -253,9 +293,9 @@ def _sarif(findings: List[dict]) -> str:
             "properties": {"verdict": f["verdict"], "security-severity": SARIF_SCORE[f["severity"]]},
         })
     return json.dumps({
-        "$schema": "https://json.schemastore.org/sarif-2.1.0.json", "version": "2.1.0",
+        "$schema": SARIF_SCHEMA, "version": "2.1.0",
         "runs": [{"tool": {"driver": {"name": "taintwise-verified", "version": __version__,
-                                      "informationUri": "https://github.com/Emresel/taintwise", "rules": rules}},
+                                      "informationUri": HOMEPAGE, "rules": rules}},
                   "results": results}],
     }, indent=2, ensure_ascii=False)
 

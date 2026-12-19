@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "taintwise"
-version = "0.5.1"
+dynamic = ["version"]
 description = "Trace the taint, prove the bug: pattern pre-scan + LLM-verified SAST findings."
 readme = "README.md"
 license = { text = "MIT" }
@@ -32,6 +32,9 @@ taintwise = "taintwise.cli:main"
 [tool.setuptools]
 packages = ["taintwise"]
 
+[tool.setuptools.dynamic]
+version = { attr = "taintwise.__version__" }
+
 [tool.setuptools.package-data]
 taintwise = ["rules/*.json"]
 
@@ -48,6 +51,9 @@ line-length = 140
 extend-exclude = ["tests/fixtures", "benchmark/shopapi", "benchmark/teamdocs"]
 
 [tool.ruff.lint]
-select = ["E", "F", "W", "B", "UP", "I", "SIM"]
+select = ["E", "F", "W", "B", "UP", "I", "SIM", "C90"]
 # UP031: %-formatting is kept deliberately for Python 3.9 log/format parity
-ignore = ["UP031", "UP006", "UP007", "UP035", "UP045", "SIM105", "SIM108", "E731"]
+ignore = ["UP031", "UP006", "UP007", "UP035", "UP045", "SIM105", "SIM108"]
+
+[tool.ruff.lint.mccabe]
+max-complexity = 10

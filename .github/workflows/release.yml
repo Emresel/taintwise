@@ -20,8 +20,8 @@ jobs:
       - run: python -m build
       - name: Version matches tag
         run: |
-          v=$(python -c "import tomllib;print(tomllib.load(open('pyproject.toml','rb'))['project']['version'])")
-          test "v$v" = "${GITHUB_REF_NAME}" || { echo "pyproject version v$v != tag ${GITHUB_REF_NAME}"; exit 1; }
+          v=$(python -c "import taintwise;print(taintwise.__version__)")
+          test "v$v" = "${GITHUB_REF_NAME}" || { echo "taintwise.__version__ v$v != tag ${GITHUB_REF_NAME}"; exit 1; }
       - uses: actions/upload-artifact@v7
         with:
           name: dist

@@ -9,9 +9,11 @@ import sys
 from pathlib import Path
 from typing import List, Optional
 
-from . import __version__
-from .engine import SEVERITIES, ScanStats, load_rules, scan
+from . import AUDIT_DIR, __version__
+from .engine import SEVERITIES, ScanStats, load_rules, scan, severity_rank
 from .output import not_scanned, summary, to_json, to_markdown, to_sarif, to_text
+
+BASELINE_FILE = ".taintwise-baseline.json"
 
 
 def _write(path: str, content: str) -> None:
@@ -28,7 +30,7 @@ def cmd_scan(args: argparse.Namespace) -> int:
     root = str(Path(args.path).resolve())
 
     if args.out_dir:
-        if os.path.basename(os.path.normpath(args.out_dir)) == ".taintwise":
+        if os.path.basename(os.path.normpath(args.out_dir)) == AUDIT_DIR:
             from .installer import exclude_from_git
             exclude_from_git(Path(args.out_dir).resolve().parent)
         _write(os.path.join(args.out_dir, "hotspots.json"), to_json(hotspots, root, stats))
@@ -54,10 +56,8 @@ def cmd_scan(args: argparse.Namespace) -> int:
         for note in not_scanned(stats):
             print("  note: " + note)
 
-    if args.fail_on:
-        floor = SEVERITIES.index(args.fail_on)
-        if any(SEVERITIES.index(h.severity) >= floor for h in hotspots):
-            return 1
+    if args.fail_on and any(severity_rank(h.severity) >= severity_rank(args.fail_on) for h in hotspots):
+        return 1
     return 0
 
 
@@ -98,46 +98,51 @@ def cmd_report(args: argparse.Namespace) -> int:
     return 2 if errors and args.strict else 0
 
 
+# (label, key in report.status()) in pipeline order
+STATUS_STAGES = [("pre-scan", "prescan"), ("map", "map"), ("plan", "plan"), ("scouts", "candidates_files"),
+                 ("triage", "triage"), ("hunters/skeptics", "findings_files"), ("summary", "summary"),
+                 ("report", "report")]
+
+
 def cmd_status(args: argparse.Namespace) -> int:
     from .report import status
     st = status(args.audit_dir)
     if args.json:
         print(json.dumps(st, indent=2))
         return 0
-    stages = [("pre-scan", st["prescan"]), ("map", st["map"]), ("plan", st["plan"]),
-              ("scouts", st["candidates_files"]), ("triage", st["triage"]), ("hunters/skeptics", st["findings_files"]),
-              ("summary", st["summary"]), ("report", st["report"])]
-    for name, val in stages:
-        mark = "done" if val else "-"
-        if isinstance(val, int) and not isinstance(val, bool):
-            mark = "%d file(s)" % val if val else "-"
+    for name, key in STATUS_STAGES:
+        val = st[key]
+        if not val:
+            mark = "-"
+        elif isinstance(val, bool):
+            mark = "done"
+        else:
+            mark = "%d file(s)" % val
         print("%-18s %s" % (name, mark))
     return 0
 
 
-def cmd_triage_check(args: argparse.Namespace) -> int:
-    from .triage import DROP_REASONS, check
-    problems = check(args.audit_dir)
+def _print_check(prefix: str, problems: List[str], reasons_label: str, ok: str) -> int:
+    from .triage import DROP_REASONS
     for p in problems:
-        print("triage: " + p)
+        print("%s: %s" % (prefix, p))
     if problems:
-        print("\nAllowed drop reasons for logic checks: " + "; ".join(
-            "%s = %s" % kv for kv in sorted(DROP_REASONS.items())))
+        print("\n%s: %s" % (reasons_label, "; ".join("%s = %s" % kv for kv in sorted(DROP_REASONS.items()))))
         return 1
-    print("triage: complete — every candidate has a checkable decision")
+    print("%s: complete — %s" % (prefix, ok))
     return 0
+
+
+def cmd_triage_check(args: argparse.Namespace) -> int:
+    from .triage import check
+    return _print_check("triage", check(args.audit_dir), "Allowed drop reasons for logic checks",
+                        "every candidate has a checkable decision")
 
 
 def cmd_hunt_check(args: argparse.Namespace) -> int:
-    from .triage import DROP_REASONS, hunt_check
-    problems = hunt_check(args.audit_dir)
-    for p in problems:
-        print("hunt: " + p)
-    if problems:
-        print("\nAllowed clear reasons: " + "; ".join("%s = %s" % kv for kv in sorted(DROP_REASONS.items())))
-        return 1
-    print("hunt: complete — every selected and deferred candidate has an outcome")
-    return 0
+    from .triage import hunt_check
+    return _print_check("hunt", hunt_check(args.audit_dir), "Allowed clear reasons",
+                        "every selected and deferred candidate has an outcome")
 
 
 def cmd_init(args: argparse.Namespace) -> int:
@@ -172,22 +177,22 @@ def build_parser() -> argparse.ArgumentParser:
 
     b = sub.add_parser("baseline", help="accept current hotspots so only new ones are reported")
     b.add_argument("path", nargs="?", default=".")
-    b.add_argument("-o", "--output", default=".taintwise-baseline.json")
+    b.add_argument("-o", "--output", default=BASELINE_FILE)
     b.add_argument("--rules", action="append")
     b.set_defaults(func=cmd_baseline)
 
     rp = sub.add_parser("report", help="merge verified agent findings into REPORT.md / SARIF")
-    rp.add_argument("audit_dir", nargs="?", default=".taintwise")
+    rp.add_argument("audit_dir", nargs="?", default=AUDIT_DIR)
     rp.add_argument("--project", help="project name for the report title")
     rp.add_argument("--strict", action="store_true", help="exit 2 if any findings file is malformed")
     rp.set_defaults(func=cmd_report)
 
     tc = sub.add_parser("triage-check", help="verify every scout candidate has a checkable triage decision")
-    tc.add_argument("audit_dir", nargs="?", default=".taintwise")
+    tc.add_argument("audit_dir", nargs="?", default=AUDIT_DIR)
     tc.set_defaults(func=cmd_triage_check)
 
     hc = sub.add_parser("hunt-check", help="verify every selected and deferred candidate has a hunt or sweep outcome")
-    hc.add_argument("audit_dir", nargs="?", default=".taintwise")
+    hc.add_argument("audit_dir", nargs="?", default=AUDIT_DIR)
     hc.set_defaults(func=cmd_hunt_check)
 
     it = sub.add_parser("init", help="install the review skills into a project")
@@ -198,7 +203,7 @@ def build_parser() -> argparse.ArgumentParser:
     it.set_defaults(func=cmd_init)
 
     st = sub.add_parser("status", help="show which audit stages exist (for resuming)")
-    st.add_argument("audit_dir", nargs="?", default=".taintwise")
+    st.add_argument("audit_dir", nargs="?", default=AUDIT_DIR)
     st.add_argument("--json", action="store_true")
     st.set_defaults(func=cmd_status)
     return p

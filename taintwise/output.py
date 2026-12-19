@@ -4,14 +4,18 @@ from __future__ import annotations
 
 import json
 from collections import Counter
-from typing import List, Optional, Sequence
+from typing import Dict, List, Optional, Sequence
 
-from . import __version__
+from . import HOMEPAGE, __version__
 from .engine import SEVERITIES, Hotspot, Rule, ScanStats
 
 SARIF_LEVEL = {"critical": "error", "high": "error", "medium": "warning", "low": "note", "info": "note"}
 SARIF_SCORE = {"critical": "9.5", "high": "8.0", "medium": "5.5", "low": "3.0", "info": "1.0"}
 ICON = {"critical": "🟥", "high": "🟧", "medium": "🟨", "low": "🟦", "info": "⬜"}
+TERM_COLOR = {"critical": "\033[1;31m", "high": "\033[31m", "medium": "\033[33m", "low": "\033[36m", "info": "\033[2m"}
+TERM_RESET = "\033[0m"
+SKIPPED_DIRS_SHOWN = 5
+SARIF_SCHEMA = "https://json.schemastore.org/sarif-2.1.0.json"
 
 
 def summary(hotspots: Sequence[Hotspot]) -> dict:
@@ -29,7 +33,8 @@ def not_scanned(stats: Optional[ScanStats]) -> List[str]:
     for reason, n in sorted(stats.skipped.items()):
         out.append("%d file(s) skipped: %s" % (n, reason))
     if stats.skipped_dirs:
-        shown = ", ".join(stats.skipped_dirs[:5]) + (", ..." if len(stats.skipped_dirs) > 5 else "")
+        dirs = stats.skipped_dirs
+        shown = ", ".join(dirs[:SKIPPED_DIRS_SHOWN]) + (", ..." if len(dirs) > SKIPPED_DIRS_SHOWN else "")
         out.append("%d folder(s) skipped as likely build output (scan inside git to include tracked ones): %s"
                    % (len(stats.skipped_dirs), shown))
     return out
@@ -51,13 +56,11 @@ def to_json(hotspots: Sequence[Hotspot], root: str, stats: Optional[ScanStats] =
 
 
 def to_text(hotspots: Sequence[Hotspot], color: bool = True, stats: Optional[ScanStats] = None) -> str:
-    colors = {"critical": "\033[1;31m", "high": "\033[31m", "medium": "\033[33m", "low": "\033[36m", "info": "\033[2m"}
-    reset = "\033[0m"
     out: List[str] = []
     for h in hotspots:
         sev = h.severity.upper()
         if color:
-            sev = colors[h.severity] + sev + reset
+            sev = TERM_COLOR[h.severity] + sev + TERM_RESET
         out.append("%s:%d:%d  %s  %s [%s]" % (h.path, h.line, h.column, sev, h.title, h.rule_id))
         out.append("    " + h.snippet)
     s = summary(hotspots)
@@ -89,7 +92,7 @@ def to_markdown(hotspots: Sequence[Hotspot], stats: Optional[ScanStats] = None) 
     ]
     lines += ["| %s %s | %d |" % (ICON[k], k, v) for k, v in s.items()]
     lines.append("")
-    by_cat: dict = {}
+    by_cat: Dict[str, List[Hotspot]] = {}
     for h in hotspots:
         by_cat.setdefault(h.category, []).append(h)
     for cat in sorted(by_cat):
@@ -147,13 +150,13 @@ def to_sarif(hotspots: Sequence[Hotspot], rules: Sequence[Rule], stats: Optional
             "partialFingerprints": {"taintwise/v1": h.fingerprint},
         })
     return json.dumps({
-        "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
+        "$schema": SARIF_SCHEMA,
         "version": "2.1.0",
         "runs": [{
             "tool": {"driver": {
                 "name": "taintwise",
                 "version": __version__,
-                "informationUri": "https://github.com/Emresel/taintwise",
+                "informationUri": HOMEPAGE,
                 "rules": rule_objs,
             }},
             "results": results,

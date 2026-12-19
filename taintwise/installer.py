@@ -12,8 +12,12 @@ import sys
 from pathlib import Path
 from typing import List, Optional
 
+from . import AUDIT_DIR
+
 PKG_DIR = Path(__file__).resolve().parent
 TARGETS = {"claude": ".claude", "agents": ".agents"}
+SKILLS = ("taintwise-audit", "taintwise-fix")
+GIT_TIMEOUT_SECONDS = 15
 
 
 def asset_root() -> Optional[Path]:
@@ -36,7 +40,7 @@ def _copy_engine(dest: Path) -> None:
 
 
 def _install_into(base: Path, assets: Path) -> None:
-    for skill in ("taintwise-audit", "taintwise-fix"):
+    for skill in SKILLS:
         dest = base / "skills" / skill
         if dest.exists():
             shutil.rmtree(dest)
@@ -49,18 +53,20 @@ def _install_into(base: Path, assets: Path) -> None:
 
 
 def exclude_from_git(target: Path) -> Optional[str]:
-    """Add `.taintwise/` to the repository's local exclude file (never touches tracked files)."""
+    """Add the audit folder to the repository's local exclude file (never touches tracked files)."""
     try:
         git_dir = subprocess.run(["git", "-C", str(target), "rev-parse", "--git-dir"],
                                  stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, check=True,
-                                 timeout=15).stdout.decode().strip()
+                                 timeout=GIT_TIMEOUT_SECONDS).stdout.decode().strip()
     except (OSError, subprocess.SubprocessError):
         return None
-    exclude = (target / git_dir / "info" / "exclude") if not Path(git_dir).is_absolute() else Path(git_dir) / "info" / "exclude"
+    exclude = (target / git_dir) / "info" / "exclude"  # an absolute git_dir replaces target
     exclude.parent.mkdir(parents=True, exist_ok=True)
     text = exclude.read_text(encoding="utf-8") if exclude.is_file() else ""
-    if ".taintwise/" not in text.splitlines():
-        exclude.write_text(text + ("" if text.endswith("\n") or not text else "\n") + ".taintwise/\n", encoding="utf-8")
+    entry = AUDIT_DIR + "/"
+    if entry not in text.splitlines():
+        sep = "\n" if text and not text.endswith("\n") else ""
+        exclude.write_text(text + sep + entry + "\n", encoding="utf-8")
     return str(exclude)
 
 
@@ -68,7 +74,7 @@ def init(target: str = ".", only: Optional[str] = None) -> int:
     assets = asset_root()
     if assets is None:
         print("taintwise: cannot find the skill files. Reinstall with "
-              "`pipx install --force git+https://github.com/Emresel/taintwise`.", file=sys.stderr)
+              "`pipx install --force taintwise`.", file=sys.stderr)
         return 1
     root = Path(target).resolve()
     if not root.is_dir():
@@ -94,7 +100,7 @@ def init(target: str = ".", only: Optional[str] = None) -> int:
 
     excluded = exclude_from_git(root)
     if excluded:
-        print("  ignored    .taintwise/ (in .git/info/exclude)")
+        print("  ignored    %s/ (in .git/info/exclude)" % AUDIT_DIR)
 
     print("")
     print("Done. Open this folder in your coding agent and ask:")

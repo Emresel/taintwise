@@ -446,6 +446,20 @@ class TestHuntCheck(unittest.TestCase):
             {"candidate": "xss-1", "reason": "static"}]})
         self.assertEqual(main(["hunt-check", str(self.tmp)]), 0)
 
+    def test_bare_list_findings_file_counts(self):
+        # `taintwise report` accepts a findings file that is a bare list; hunt-check must too.
+        from taintwise.triage import hunt_check
+        self._write("xss-b1.json", [{"title": "t", "severity": "low", "verdict": "likely", "path": "a.ts",
+                                     "line": 1, "description": "d", "fix": "f", "candidate": "xss-1"}])
+        self.assertNotIn("xss-1", " | ".join(hunt_check(str(self.tmp))))
+
+
+class TestVersion(unittest.TestCase):
+    def test_plugin_manifest_matches_package(self):
+        import taintwise
+        manifest = json.loads((ROOT / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
+        self.assertEqual(manifest["version"], taintwise.__version__)
+
 
 class TestReport(unittest.TestCase):
     def test_coverage_chain_and_status(self):

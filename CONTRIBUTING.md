@@ -50,8 +50,9 @@ testable. Describe changes in the PR with an example of the behaviour before/aft
 
 ## Releasing (maintainers)
 
-1. Update `version` in `pyproject.toml`, `taintwise/__init__.py` and
-   `.claude-plugin/plugin.json`, and add a section to `CHANGELOG.md`.
+1. Update `__version__` in `taintwise/__init__.py` (`pyproject.toml` reads it from
+   there) and `version` in `.claude-plugin/plugin.json` (a test checks they match),
+   and add a section to `CHANGELOG.md`.
 2. Commit, tag `vX.Y.Z`, push the tag, and publish a GitHub release for it.
 3. The `release` workflow builds the package and publishes it to PyPI.
 

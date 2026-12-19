@@ -10,6 +10,7 @@ Standard library only, Python 3.9+.
 
 from __future__ import annotations
 
+import bisect
 import fnmatch
 import hashlib
 import json
@@ -20,7 +21,7 @@ import subprocess
 from collections import Counter
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
-from typing import Dict, Iterable, List, Optional, Sequence
+from typing import Dict, Iterable, List, Optional, Sequence, Set
 
 SEVERITIES = ["info", "low", "medium", "high", "critical"]
 
@@ -35,7 +36,12 @@ SKIP_DIRS = {
 # skipped; with git they are scanned when tracked (build output is normally gitignored).
 MAYBE_OUTPUT_DIRS = {"dist", "build", "out", "target", "env", "coverage"}
 
-MAX_FILE_BYTES = 1_000_000
+MB = 1_000_000
+MAX_FILE_BYTES = 1 * MB
+BINARY_SNIFF_BYTES = 4096      # a NUL byte in this prefix marks the file as binary
+SNIPPET_MAX_CHARS = 240
+FINGERPRINT_HEX_CHARS = 16
+GIT_TIMEOUT_SECONDS = 60
 
 EXT_LANG = {
     ".py": "python",
@@ -68,17 +74,25 @@ LANG_GROUPS = {
 }
 
 
-def detect_language(path: Path) -> Optional[str]:
+def severity_rank(severity: str) -> int:
+    """0 for info up to 4 for critical."""
+    return SEVERITIES.index(severity)
+
+
+def _by_severity(h: Hotspot):
+    return (-severity_rank(h.severity), h.path, h.line, h.rule_id)
+
+
+def detect_language(path: Path) -> str:
+    """The rule language for a file; "other" when unknown (it still gets "any"-language rules)."""
     name = path.name
     lower = name.lower()
     if lower == "dockerfile" or lower.startswith("dockerfile.") or lower.endswith(".dockerfile"):
         return "dockerfile"
     if lower == ".env" or lower.startswith(".env."):
         return "dotenv"
-    parts = path.parts
-    if lower.endswith((".yml", ".yaml")) and len(parts) >= 3 and parts[-3] == ".github" and parts[-2] == "workflows":
+    if lower.endswith((".yml", ".yaml")) and path.parts[-3:-1] == (".github", "workflows"):
         return "gha"
-    # Unknown text files still get "any"-language rules (secrets, keys).
     return EXT_LANG.get(path.suffix.lower(), "other")
 
 
@@ -134,6 +148,11 @@ class ScanStats:
 
     def skip(self, reason: str) -> None:
         self.skipped[reason] += 1
+
+
+def _count_skip(stats: Optional[ScanStats], reason: str) -> None:
+    if stats is not None:
+        stats.skip(reason)
 
 
 def _expand_langs(langs: Iterable[str]) -> List[str]:
@@ -209,7 +228,8 @@ def _skippable_name(name: str) -> bool:
 def _git_list(root: Path, *args: str) -> Optional[List[str]]:
     try:
         out = subprocess.run(["git", "-C", str(root), "ls-files", "-z"] + list(args),
-                             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, check=True, timeout=60).stdout
+                             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, check=True,
+                             timeout=GIT_TIMEOUT_SECONDS).stdout
     except (OSError, subprocess.SubprocessError):
         return None
     return [f for f in out.decode("utf-8", "replace").split("\0") if f]
@@ -232,55 +252,62 @@ def _regular_file(p: Path, stats: Optional[ScanStats]) -> bool:
         st = os.lstat(p)
     except OSError:
         return False
+    if stat.S_ISREG(st.st_mode):
+        return True
     if stat.S_ISLNK(st.st_mode):
-        if stats is not None:
-            stats.skip("symlink")
-        return False
-    if stat.S_ISDIR(st.st_mode):
-        if stats is not None:
-            stats.skip("submodule or directory")
-        return False
-    if not stat.S_ISREG(st.st_mode):
-        if stats is not None:
-            stats.skip("special file")
-        return False
-    return True
+        _count_skip(stats, "symlink")
+    elif stat.S_ISDIR(st.st_mode):
+        _count_skip(stats, "submodule or directory")
+    else:
+        _count_skip(stats, "special file")
+    return False
+
+
+def _iter_listed(root: Path, listed: Sequence[str], ignore_globs: Sequence[str],
+                 stats: Optional[ScanStats]) -> Iterable[Path]:
+    """Files git listed, minus SKIP_DIRS, ignored paths and generated files."""
+    for rel in listed:
+        parts = rel.split("/")
+        if any(part in SKIP_DIRS for part in parts[:-1]) or _ignored(rel, ignore_globs) or _skippable_name(parts[-1]):
+            continue
+        p = root / rel
+        if _regular_file(p, stats):
+            yield p
+
+
+def _keep_dirs(rel_dir: str, dirnames: Sequence[str], ignore_globs: Sequence[str],
+               stats: Optional[ScanStats]) -> List[str]:
+    """Subfolders to descend into when walking without git."""
+    keep = []
+    for d in sorted(dirnames):
+        rel_d = os.path.normpath(os.path.join(rel_dir, d)).replace(os.sep, "/")
+        if d in SKIP_DIRS or _ignored(rel_d, ignore_globs):
+            continue
+        if d in MAYBE_OUTPUT_DIRS:
+            if stats is not None:
+                stats.skipped_dirs.append(rel_d + "/")
+            continue
+        keep.append(d)
+    return keep
+
+
+def _iter_walk(root: Path, ignore_globs: Sequence[str], stats: Optional[ScanStats]) -> Iterable[Path]:
+    for dirpath, dirnames, filenames in os.walk(root):
+        dirnames[:] = _keep_dirs(os.path.relpath(dirpath, root), dirnames, ignore_globs, stats)
+        for name in sorted(filenames):
+            p = Path(dirpath) / name
+            if _ignored(p.relative_to(root).as_posix(), ignore_globs) or _skippable_name(name):
+                continue
+            if _regular_file(p, stats):
+                yield p
 
 
 def iter_files(root: Path, ignore_globs: Sequence[str] = (), use_git: bool = True,
                stats: Optional[ScanStats] = None) -> Iterable[Path]:
     listed = git_files(root) if use_git else None
     if listed is not None:
-        for rel in listed:
-            parts = rel.split("/")
-            if any(part in SKIP_DIRS for part in parts[:-1]) or _ignored(rel, ignore_globs) or _skippable_name(parts[-1]):
-                continue
-            p = root / rel
-            if _regular_file(p, stats):
-                yield p
-        return
-    for dirpath, dirnames, filenames in os.walk(root):
-        rel_dir = os.path.relpath(dirpath, root)
-        keep = []
-        for d in sorted(dirnames):
-            rel_d = os.path.normpath(os.path.join(rel_dir, d)).replace(os.sep, "/")
-            if d in SKIP_DIRS or _ignored(rel_d, ignore_globs):
-                continue
-            if d in MAYBE_OUTPUT_DIRS:
-                if stats is not None:
-                    stats.skipped_dirs.append(rel_d + "/")
-                continue
-            keep.append(d)
-        dirnames[:] = keep
-        for name in sorted(filenames):
-            p = Path(dirpath) / name
-            rel = p.relative_to(root).as_posix()
-            if _ignored(rel, ignore_globs):
-                continue
-            if _skippable_name(name):
-                continue
-            if _regular_file(p, stats):
-                yield p
+        return _iter_listed(root, listed, ignore_globs, stats)
+    return _iter_walk(root, ignore_globs, stats)
 
 
 def _read_text(path: Path, stats: Optional[ScanStats] = None) -> Optional[str]:
@@ -290,26 +317,29 @@ def _read_text(path: Path, stats: Optional[ScanStats] = None) -> Optional[str]:
     except OSError:
         return None
     if len(raw) > MAX_FILE_BYTES:
-        if stats is not None:
-            stats.skip("larger than 1 MB")
+        _count_skip(stats, "larger than %g MB" % (MAX_FILE_BYTES / MB))
         return None
-    if b"\x00" in raw[:4096]:
-        if stats is not None:
-            stats.skip("binary")
+    if b"\x00" in raw[:BINARY_SNIFF_BYTES]:
+        _count_skip(stats, "binary")
         return None
     return raw.decode("utf-8", errors="replace")
 
 
+_SECRET_LIKE = re.compile(r"[A-Za-z0-9_\-+/=]{12,}")
+REDACT_KEEP_CHARS = 4
+
+
 def _redact(text: str) -> str:
+    """Keep the first few characters of each secret-looking token and mask the rest."""
     def mask(m: re.Match[str]) -> str:
         s = m.group(0)
-        return s[:4] + "*" * max(0, len(s) - 4) if len(s) > 8 else "****"
-    return re.sub(r"[A-Za-z0-9_\-+/=]{12,}", mask, text)
+        return s[:REDACT_KEEP_CHARS] + "*" * (len(s) - REDACT_KEEP_CHARS)
+    return _SECRET_LIKE.sub(mask, text)
 
 
 def fingerprint(rule_id: str, rel_path: str, line_text: str) -> str:
     norm = re.sub(r"\s+", " ", line_text.strip())
-    return hashlib.sha256(("%s|%s|%s" % (rule_id, rel_path, norm)).encode()).hexdigest()[:16]
+    return hashlib.sha256(("%s|%s|%s" % (rule_id, rel_path, norm)).encode()).hexdigest()[:FINGERPRINT_HEX_CHARS]
 
 
 _MARKER = re.compile(r"taintwise-ignore(-next-line)?(?:\s*:\s*([\w-]+(?:\s*,\s*[\w-]+)*))?")
@@ -339,11 +369,57 @@ def _suppressed(lines: List[str], idx: int, rule: Rule) -> bool:
     return idx > 0 and _marker_covers(lines[idx - 1], rule.id, next_line_only=True)
 
 
+def _snippet(line_text: str, redact: bool) -> str:
+    snippet = line_text.strip()
+    if len(snippet) > SNIPPET_MAX_CHARS:
+        snippet = snippet[:SNIPPET_MAX_CHARS - 3] + "..."
+    return _redact(snippet) if redact else snippet
+
+
+def _hotspot(rule: Rule, rel: str, line_no: int, column: int, line_text: str) -> Hotspot:
+    return Hotspot(
+        rule_id=rule.id,
+        title=rule.title,
+        category=rule.category,
+        severity=rule.severity,
+        confidence=rule.confidence,
+        cwe=rule.cwe,
+        path=rel,
+        line=line_no,
+        column=column,
+        snippet=_snippet(line_text, rule.redact),
+        message=rule.message,
+        fix=rule.fix,
+        fingerprint=fingerprint(rule.id, rel, line_text),
+        playbook=rule.playbook,
+    )
+
+
+def _line_starts(lines: Sequence[str]) -> List[int]:
+    """Offset in the text where each line starts (plus one past the end)."""
+    starts = [0]
+    for ln in lines:
+        starts.append(starts[-1] + len(ln) + 1)
+    return starts
+
+
+def _rule_matches(rule: Rule, text: str, lines: List[str], starts: List[int]) -> Iterable[tuple]:
+    """(line index, column) of each line the rule matches once, after not_patterns."""
+    seen = set()
+    for pat in rule.patterns:
+        for m in pat.finditer(text):
+            idx = bisect.bisect_right(starts, m.start()) - 1
+            if idx >= len(lines) or idx in seen:
+                continue
+            if any(np.search(lines[idx]) for np in rule.not_patterns):
+                continue
+            seen.add(idx)
+            yield idx, m.start() - starts[idx] + 1
+
+
 def scan_file(path: Path, root: Path, rules: Sequence[Rule], stats: Optional[ScanStats] = None,
               inline_suppress: bool = True) -> List[Hotspot]:
     lang = detect_language(path)
-    if lang is None:
-        return []
     applicable = [r for r in rules if r.applies_to(lang)]
     if not applicable:
         return []
@@ -352,59 +428,22 @@ def scan_file(path: Path, root: Path, rules: Sequence[Rule], stats: Optional[Sca
         return []
     rel = path.relative_to(root).as_posix()
     lines = text.splitlines()
-    line_starts = [0]
-    for ln in lines:
-        line_starts.append(line_starts[-1] + len(ln) + 1)
-
-    import bisect
+    starts = _line_starts(lines)
 
     found: List[Hotspot] = []
-    seen = set()
     for rule in applicable:
         if any(p.search(rel) for p in rule.path_not):
             continue
-        for pat in rule.patterns:
-            for m in pat.finditer(text):
-                idx = bisect.bisect_right(line_starts, m.start()) - 1
-                if idx >= len(lines):
-                    continue
-                key = (rule.id, idx)
-                if key in seen:
-                    continue
-                line_text = lines[idx]
-                if any(np.search(line_text) for np in rule.not_patterns):
-                    continue
-                suppressed = inline_suppress and _suppressed(lines, idx, rule)
-                seen.add(key)
-                snippet = line_text.strip()
-                if len(snippet) > 240:
-                    snippet = snippet[:237] + "..."
-                if rule.redact:
-                    snippet = _redact(snippet)
-                hotspot = Hotspot(
-                    rule_id=rule.id,
-                    title=rule.title,
-                    category=rule.category,
-                    severity=rule.severity,
-                    confidence=rule.confidence,
-                    cwe=rule.cwe,
-                    path=rel,
-                    line=idx + 1,
-                    column=m.start() - line_starts[idx] + 1,
-                    snippet=snippet,
-                    message=rule.message,
-                    fix=rule.fix,
-                    fingerprint=fingerprint(rule.id, rel, line_text),
-                    playbook=rule.playbook,
-                )
-                if not suppressed:
-                    found.append(hotspot)
-                elif stats is not None:
-                    stats.suppressed.append(hotspot)
+        for idx, column in _rule_matches(rule, text, lines, starts):
+            hotspot = _hotspot(rule, rel, idx + 1, column, lines[idx])
+            if not (inline_suppress and _suppressed(lines, idx, rule)):
+                found.append(hotspot)
+            elif stats is not None:
+                stats.suppressed.append(hotspot)
     return found
 
 
-def load_baseline(path: Optional[str]) -> set:
+def load_baseline(path: Optional[str]) -> Set[str]:
     if not path or not Path(path).is_file():
         return set()
     data = json.loads(Path(path).read_text(encoding="utf-8"))
@@ -417,20 +456,14 @@ def scan(root: str, rules: Sequence[Rule], baseline: Optional[str] = None,
     root_path = Path(root).resolve()
     ignore = load_ignore(root_path)
     known = load_baseline(baseline)
-    floor = SEVERITIES.index(min_severity)
-    results: List[Hotspot] = []
+    floor = severity_rank(min_severity)
+
+    def wanted(h: Hotspot) -> bool:
+        return h.fingerprint not in known and severity_rank(h.severity) >= floor
+
     targets = [root_path] if root_path.is_file() else iter_files(root_path, ignore, use_git, stats)
     base = root_path.parent if root_path.is_file() else root_path
-    for f in targets:
-        for h in scan_file(f, base, rules, stats, inline_suppress):
-            if h.fingerprint in known:
-                continue
-            if SEVERITIES.index(h.severity) < floor:
-                continue
-            results.append(h)
+    results = [h for f in targets for h in scan_file(f, base, rules, stats, inline_suppress) if wanted(h)]
     if stats is not None:
-        stats.suppressed[:] = [h for h in stats.suppressed if h.fingerprint not in known
-                               and SEVERITIES.index(h.severity) >= floor]
-        stats.suppressed.sort(key=lambda h: (-SEVERITIES.index(h.severity), h.path, h.line, h.rule_id))
-    results.sort(key=lambda h: (-SEVERITIES.index(h.severity), h.path, h.line, h.rule_id))
-    return results
+        stats.suppressed[:] = sorted((h for h in stats.suppressed if wanted(h)), key=_by_severity)
+    return sorted(results, key=_by_severity)

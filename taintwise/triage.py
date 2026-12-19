@@ -18,10 +18,11 @@ else must be selected or deferred.
 
 from __future__ import annotations
 
-import json
 import re
 from pathlib import Path
-from typing import Dict, List, Tuple
+from typing import Dict, Iterable, List, Tuple
+
+from .jsonfile import load_json
 
 LOGIC_PLAYBOOKS = {"business-logic", "race-conditions", "idor", "missing-auth", "mass-assignment"}
 DROP_REASONS = {
@@ -38,18 +39,11 @@ _CANDIDATE = re.compile(r"^[\w-]+-\d+$")
 _CANDIDATE_REF = re.compile(r"\b[A-Za-z][\w]*(?:-[A-Za-z][\w]*)*-\d+\b")
 
 
-def _load(path: Path):
-    try:
-        return json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return None
-
-
 def candidates(audit_dir: Path) -> Dict[str, str]:
     """candidate id -> playbook"""
     out: Dict[str, str] = {}
     for f in sorted((audit_dir / "candidates").glob("*.json")):
-        data = _load(f)
+        data = load_json(f)
         if not isinstance(data, dict):
             continue
         pb = data.get("playbook", f.stem)
@@ -65,7 +59,7 @@ def _id_list(value) -> List[str]:
 
 
 def decisions(audit_dir: Path) -> Tuple[List[str], List[str], Dict[str, object]]:
-    data = _load(audit_dir / "triage.json")
+    data = load_json(audit_dir / "triage.json")
     if not isinstance(data, dict):
         return [], [], {}
     dropped = data.get("dropped") or {}
@@ -73,7 +67,7 @@ def decisions(audit_dir: Path) -> Tuple[List[str], List[str], Dict[str, object]]
 
 
 def _shape_problems(audit_dir: Path) -> List[str]:
-    data = _load(audit_dir / "triage.json")
+    data = load_json(audit_dir / "triage.json")
     if not isinstance(data, dict):
         return ["triage.json is not a JSON object"]
     problems = []
@@ -85,6 +79,43 @@ def _shape_problems(audit_dir: Path) -> List[str]:
     return problems
 
 
+def _bucket_problems(buckets: Iterable[Tuple[str, List[str]]], cands: Dict[str, str]) -> Tuple[Dict[str, str], List[str]]:
+    """Map each decided id to its bucket; report ids decided twice or unknown."""
+    seen: Dict[str, str] = {}
+    problems: List[str] = []
+    for bucket, ids in buckets:
+        for cid in ids:
+            if cid in seen:
+                problems.append("%s is both %s and %s" % (cid, seen[cid], bucket))
+            seen[cid] = bucket
+            if cid not in cands:
+                problems.append("%s (%s) is not a known candidate" % (cid, bucket))
+    return seen, problems
+
+
+def _free_text_drop(cid: str, why: object, cands: Dict[str, str]) -> List[str]:
+    """A drop outside the logic playbooks: any reason, but a duplicate must name a real candidate."""
+    if not why:
+        return ["%s: dropped without a reason" % cid]
+    if isinstance(why, dict):
+        return _check_reason(cid, why, cands)
+    if not str(why).strip().lower().startswith("duplicate"):
+        return []
+    refs = [r for r in _CANDIDATE_REF.findall(str(why)) if r != cid]
+    if not refs:
+        return ["%s: a duplicate drop must name the other candidate id" % cid]
+    return ["%s: duplicate of unknown candidate %s" % (cid, r) for r in refs if r not in cands]
+
+
+def _drop_problems(cid: str, why: object, cands: Dict[str, str]) -> List[str]:
+    pb = cands.get(cid)
+    if pb not in LOGIC_PLAYBOOKS:
+        return _free_text_drop(cid, why, cands)
+    if not isinstance(why, dict):
+        return ["%s (%s): logic-check drops need {\"reason\", \"evidence\"}; otherwise defer it" % (cid, pb)]
+    return _check_reason(cid, why, cands)
+
+
 def check(audit_dir: str) -> List[str]:
     """Return a list of problems; empty means the triage is complete and auditable."""
     d = Path(audit_dir)
@@ -93,36 +124,13 @@ def check(audit_dir: str) -> List[str]:
     cands = candidates(d)
     selected, deferred, dropped = decisions(d)
     problems: List[str] = _shape_problems(d)
-
-    seen: Dict[str, str] = {}
-    for bucket, ids in (("selected", selected), ("deferred", deferred), ("dropped", list(dropped))):
-        for cid in ids:
-            if cid in seen:
-                problems.append("%s is both %s and %s" % (cid, seen[cid], bucket))
-            seen[cid] = bucket
-            if cid not in cands:
-                problems.append("%s (%s) is not a known candidate" % (cid, bucket))
-
-    for cid in sorted(set(cands) - set(seen)):
-        problems.append("%s (%s) has no decision: select, defer or drop it" % (cid, cands[cid]))
-
+    seen, bucket_problems = _bucket_problems(
+        (("selected", selected), ("deferred", deferred), ("dropped", list(dropped))), cands)
+    problems += bucket_problems
+    problems += ["%s (%s) has no decision: select, defer or drop it" % (cid, cands[cid])
+                 for cid in sorted(set(cands) - set(seen))]
     for cid, why in dropped.items():
-        pb = cands.get(cid)
-        if pb not in LOGIC_PLAYBOOKS:
-            if not why:
-                problems.append("%s: dropped without a reason" % cid)
-            elif isinstance(why, dict):
-                problems.extend(_check_reason(cid, why, cands))
-            elif str(why).strip().lower().startswith("duplicate"):
-                refs = [r for r in _CANDIDATE_REF.findall(str(why)) if r != cid]
-                if not refs:
-                    problems.append("%s: a duplicate drop must name the other candidate id" % cid)
-                problems.extend("%s: duplicate of unknown candidate %s" % (cid, r) for r in refs if r not in cands)
-            continue
-        if not isinstance(why, dict):
-            problems.append("%s (%s): logic-check drops need {\"reason\", \"evidence\"}; otherwise defer it" % (cid, pb))
-            continue
-        problems.extend(_check_reason(cid, why, cands))
+        problems += _drop_problems(cid, why, cands)
     return problems
 
 
@@ -150,6 +158,53 @@ def _refs(value) -> List[str]:
     return []
 
 
+class _Outcomes:
+    """What the hunter and sweeper files say about each candidate."""
+
+    def __init__(self) -> None:
+        self.handled: Dict[str, str] = {}     # candidate id -> file that resolved it
+        self.escalated: Dict[str, str] = {}   # candidate id -> file that escalated it
+        self.problems: List[str] = []
+
+    def read(self, name: str, data: dict, cands: Dict[str, str]) -> None:
+        for e in data.get("findings", []) or []:
+            if isinstance(e, dict):
+                for cid in _refs(e.get("candidate")) + _refs(e.get("merged")):
+                    self.handled.setdefault(cid, name)
+        for c in data.get("cleared", []) or []:
+            self._read_cleared(name, c, cands)
+        for c in data.get("escalate", []) or []:
+            cid = str(c.get("candidate")) if isinstance(c, dict) else str(c)
+            self.escalated.setdefault(cid, name)
+
+    def _read_cleared(self, name: str, c: object, cands: Dict[str, str]) -> None:
+        if not isinstance(c, dict) or not c.get("candidate"):
+            self.problems.append("%s: every cleared entry needs a candidate id" % name)
+            return
+        cid = str(c["candidate"])
+        if cands.get(cid) in LOGIC_PLAYBOOKS:
+            self.problems.extend("%s: %s" % (name, p) for p in _check_reason(cid, c, cands))
+        elif not c.get("reason"):
+            self.problems.append("%s: %s cleared without a reason" % (name, cid))
+        self.handled.setdefault(cid, name)
+
+    def unknown(self, cands: Dict[str, str]) -> List[str]:
+        return ["%s (in %s) is not a known candidate" % (cid, self.handled.get(cid) or self.escalated[cid])
+                for cid in sorted(set(self.handled) | set(self.escalated)) if cid not in cands]
+
+    def missing(self, bucket: str, ids: List[str]) -> List[str]:
+        out = []
+        for cid in ids:
+            if cid in self.handled:
+                continue
+            if cid in self.escalated:
+                out.append("%s was escalated by %s but no hunter has traced it yet" % (cid, self.escalated[cid]))
+            else:
+                out.append("%s (%s) has no outcome: name it in a finding's candidate/merged, or clear it with "
+                           "reason and evidence" % (cid, bucket))
+        return out
+
+
 def hunt_check(audit_dir: str) -> List[str]:
     """Every selected or deferred candidate must be accounted for after hunting and sweeping.
 
@@ -162,43 +217,15 @@ def hunt_check(audit_dir: str) -> List[str]:
         return ["triage.json is missing"]
     cands = candidates(d)
     selected, deferred, _ = decisions(d)
-    handled: Dict[str, str] = {}
-    escalated: Dict[str, str] = {}
-    problems: List[str] = []
+    outcomes = _Outcomes()
     for f in sorted((d / "findings").glob("*.json")):
-        data = _load(f)
-        if not isinstance(data, dict):
-            continue
-        for e in data.get("findings", []) or []:
-            if isinstance(e, dict):
-                for cid in _refs(e.get("candidate")) + _refs(e.get("merged")):
-                    handled.setdefault(cid, f.name)
-        for c in data.get("cleared", []) or []:
-            if not isinstance(c, dict) or not c.get("candidate"):
-                problems.append("%s: every cleared entry needs a candidate id" % f.name)
-                continue
-            cid = str(c["candidate"])
-            if cands.get(cid) in LOGIC_PLAYBOOKS:
-                problems.extend("%s: %s" % (f.name, p) for p in _check_reason(cid, c, cands))
-            elif not c.get("reason"):
-                problems.append("%s: %s cleared without a reason" % (f.name, cid))
-            handled.setdefault(cid, f.name)
-        for c in data.get("escalate", []) or []:
-            cid = str(c.get("candidate")) if isinstance(c, dict) else str(c)
-            escalated.setdefault(cid, f.name)
-    for cid in sorted(set(handled) | set(escalated)):
-        if cid not in cands:
-            problems.append("%s (in %s) is not a known candidate" % (cid, handled.get(cid) or escalated[cid]))
-    for bucket, ids in (("selected", selected), ("deferred", deferred)):
-        for cid in ids:
-            if cid in handled:
-                continue
-            if cid in escalated:
-                problems.append("%s was escalated by %s but no hunter has traced it yet" % (cid, escalated[cid]))
-            else:
-                problems.append("%s (%s) has no outcome: name it in a finding's candidate/merged, or clear it with "
-                                "reason and evidence" % (cid, bucket))
-    return problems
+        data = load_json(f)
+        if isinstance(data, list):  # a bare list of findings, as `taintwise report` accepts
+            data = {"findings": data}
+        if isinstance(data, dict):
+            outcomes.read(f.name, data, cands)
+    return (outcomes.problems + outcomes.unknown(cands)
+            + outcomes.missing("selected", selected) + outcomes.missing("deferred", deferred))
 
 
 def counts(audit_dir: Path) -> Dict[str, Dict[str, int]]:

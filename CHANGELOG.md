@@ -6,6 +6,16 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+- `hunt-check` reads findings files written as a bare list, as `taintwise report` does;
+  candidates named in them no longer show as missing.
+- `taintwise init` suggests `pipx install --force taintwise` when its files are missing.
+
+### Changed
+- Internal cleanup: the version is defined once (`taintwise/__init__.py`), repeated
+  values are named constants, long functions are split up, and lint enforces a
+  complexity limit. Output is unchanged.
+
 ## [0.5.1] — 2026-12-18
 
 ### Changed
