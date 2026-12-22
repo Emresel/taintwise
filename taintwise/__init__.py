@@ -2,7 +2,7 @@
 
 # The only place the version is written: pyproject.toml reads it from here, and a
 # test keeps .claude-plugin/plugin.json in step.
-__version__ = "0.5.2"
+__version__ = "0.6.0"
 
 HOMEPAGE = "https://github.com/Emresel/taintwise"
 AUDIT_DIR = ".taintwise"

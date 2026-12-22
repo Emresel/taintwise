@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.6.0] — 2026-12-22
+
 ### Added
 - Rule `regex-nested-quantifier`: nested repetition such as `([0-9]+)+` (ReDoS).
 - Rule `xss-template-url-attribute`: a link whose whole address is a template variable.
@@ -159,7 +161,8 @@ First public release.
 - `install.sh` for per-project installs (Claude Code and `AGENTS.md`-aware agents).
 - GitHub Action with SARIF output and job summary.
 
-[Unreleased]: https://github.com/Emresel/taintwise/compare/v0.5.2...HEAD
+[Unreleased]: https://github.com/Emresel/taintwise/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/Emresel/taintwise/releases/tag/v0.6.0
 [0.5.2]: https://github.com/Emresel/taintwise/releases/tag/v0.5.2
 [0.5.1]: https://github.com/Emresel/taintwise/releases/tag/v0.5.1
 [0.5.0]: https://github.com/Emresel/taintwise/releases/tag/v0.5.0
