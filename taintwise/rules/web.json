@@ -62,7 +62,8 @@
         "@Html\\.Raw\\s*\\(",
         "<\\?=\\s*\\$_(?:GET|POST|REQUEST|COOKIE)",
         "\\becho\\s+\\$_(?:GET|POST|REQUEST|COOKIE)",
-        "\\bautoescape\\s*=\\s*False"
+        "\\bautoescape\\s*=\\s*False",
+        "\\bauto[eE]scape['\\\"]?\\s*:\\s*[fF]alse\\b"
       ],
       "not_patterns": [
         "^\\s*(?://|#)"
@@ -91,7 +92,9 @@
         "\\bnew\\s+URL\\s*\\(\\s*(?:request\\.getParameter|req\\.)",
         "\\bRestTemplate\\b[\\s\\S]{0,80}?(?:getForObject|exchange)\\s*\\(\\s*(?!\")",
         "\\b(?:file_get_contents|curl_init|fopen)\\s*\\(\\s*\\$(?:_GET|_POST|_REQUEST|url)",
-        "\\b(?:Net::HTTP\\.get|open-uri|URI\\.open|HTTParty\\.get)\\s*\\(?\\s*(?:params|url)"
+        "\\b(?:Net::HTTP\\.get|open-uri|URI\\.open|HTTParty\\.get)\\s*\\(?\\s*(?:params|url)",
+        "\\b(?:needle|got|superagent|axios|undici)\\.(?:get|head|post|put|patch|delete|request|stream|fetch)\\s*\\(\\s*(?:req\\.(?:body|query|params)|`[^`]*\\$\\{(?:req|url|target|host)|(?:url|uri|target|endpoint|link|webhook\\w*|callback\\w*)\\s*[,)])",
+        "\\bneedle\\s*\\(\\s*['\\\"]\\w+['\\\"]\\s*,\\s*(?:req\\.(?:body|query|params)|`[^`]*\\$\\{(?:req|url|target|host)|(?:url|uri|target|endpoint|link|webhook\\w*|callback\\w*)\\s*[,)])"
       ],
       "message": "The server makes a request to a URL that may come from the user. Attackers can reach internal services or cloud metadata endpoints.",
       "fix": "Allow-list destination hosts/schemes, resolve DNS and block private/link-local ranges, disable redirects, and use a dedicated egress proxy.",
@@ -294,6 +297,26 @@
       "message": "Recursive merge / dynamic key assignment from user input can write to __proto__ and alter every object.",
       "fix": "Reject __proto__, constructor and prototype keys; use Object.create(null) or Map; keep libraries up to date.",
       "playbook": "injection-misc"
+    },
+    {
+      "id": "regex-nested-quantifier",
+      "title": "Regular expression with nested repetition",
+      "category": "injection",
+      "severity": "medium",
+      "confidence": "low",
+      "cwe": "CWE-1333",
+      "languages": [
+        "code"
+      ],
+      "patterns": [
+        "\\((?:\\?:)?(?:\\[[^\\]\\n]{1,60}\\]|\\\\[wWdDsS]|\\.)[+*](?:\\\\?[^()\\\\\\n]\\?)?\\)(?:[+*]|\\{\\d+,\\})"
+      ],
+      "not_patterns": [
+        "^\\s*(?://|#|\\*)"
+      ],
+      "message": "A repeated group contains another repetition, e.g. ([0-9]+)+. On input that almost matches, matching time can grow exponentially and block the process.",
+      "fix": "Remove the outer or inner repetition, limit the input length first, or use a linear-time engine (RE2).",
+      "playbook": "dos"
     },
     {
       "id": "regex-injection",

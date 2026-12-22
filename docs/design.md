@@ -24,7 +24,7 @@ structured, adversarial LLM work where judgement matters.
 ```
                  deterministic (Python, stdlib only)          LLM (agent skills)
                  ───────────────────────────────────         ───────────────────────────
- repository ──►  pre-scan: 58 rules ──► hotspots.json ──►    map ──► plan ──► scouts
+ repository ──►  pre-scan: 59 rules ──► hotspots.json ──►    map ──► plan ──► scouts
                                                               │
                                                               ▼
                                                             triage ──► hunters ──► skeptics
