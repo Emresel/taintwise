@@ -13,3 +13,10 @@ app.post("/profile", (req, res) => {
   const words = /^(?:[a-z]+ )+$/;
   res.json({ ok: pattern.test(req.body.bankRouting) && words.test(req.body.name) });
 });
+
+app.use(session({
+  secret: process.env.SESSION_SECRET,
+  store: new Store({ client }),
+  cookie: { secure: true, httpOnly: true, sameSite: "lax", maxAge: 3600000 }
+}));
+app.use(session({ ...sessionOptions }));

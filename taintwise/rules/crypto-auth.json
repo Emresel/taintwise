@@ -183,10 +183,11 @@
         "\\bhttpOnly\\s*:\\s*false",
         "\\bsecure\\s*:\\s*false\\b",
         "\\bsameSite\\s*:\\s*[\"']none[\"']",
-        "\\bsetHttpOnly\\s*\\(\\s*false\\s*\\)|\\bsetSecure\\s*\\(\\s*false\\s*\\)"
+        "\\bsetHttpOnly\\s*\\(\\s*false\\s*\\)|\\bsetSecure\\s*\\(\\s*false\\s*\\)",
+        "(?<![.\\w])(?:session|expressSession)\\s*\\(\\s*\\{(?:/\\*(?:(?!\\*/)[\\s\\S]){0,800}\\*/|//[^\\n]*|\\{[^{}]{0,400}\\}|(?!/\\*|//|\\bcookie\\b|\\.\\.\\.)[^{}]){0,800}\\}\\s*\\)"
       ],
       "message": "Cookies without Secure/HttpOnly/SameSite are easier to steal or ride cross-site.",
-      "fix": "Set Secure, HttpOnly and SameSite=Lax/Strict on session and auth cookies.",
+      "fix": "Set Secure, HttpOnly, SameSite=Lax/Strict and an expiry (maxAge) on session and auth cookies.",
       "playbook": "authn"
     },
     {

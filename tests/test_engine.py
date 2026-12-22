@@ -52,6 +52,8 @@ class TestRules(unittest.TestCase):
             ("research.js", "ssrf-request-from-input"),
             ("research.js", "xss-template-unescaped"),
             ("research.js", "regex-nested-quantifier"),
+            ("research.js", "session-cookie-insecure"),
+            ("profile.html", "xss-template-url-attribute"),
             ("index.php", "sqli-string-build"),
             ("index.php", "path-traversal-file-access"),
             ("index.php", "cmdi-shell-exec"),

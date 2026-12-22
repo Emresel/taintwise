@@ -34,6 +34,27 @@
       "playbook": "xss"
     },
     {
+      "id": "xss-template-url-attribute",
+      "title": "Link address taken from a template variable",
+      "category": "xss",
+      "severity": "low",
+      "confidence": "low",
+      "cwe": "CWE-79",
+      "languages": [
+        "html",
+        "php",
+        "ruby",
+        "js"
+      ],
+      "patterns": [
+        "\\b(?:href|formaction)\\s*=\\s*[\\\"']?\\{\\{-?\\s*(?![^{}%\\n]{0,200}(?:\\b(?:admin|add|change|edit|view|delete|remove|clear|history|log(?:in|out)|home|site|index|docs?|next|prev\\w*|first|last|back)_?\\w*(?:url|link|root|qs)\\b|url_for|absolute_url|permalink|static|asset|route|_path\\b|\\burl\\s*\\())\\$?[\\w.>-]{1,120}\\s*(?:\\|[^{}\\n]{0,80})?\\}\\}[\\\"'\\s>]",
+        "\\b(?:href|formaction)\\s*=\\s*[\\\"']?<%=\\s*(?![^{}%\\n]{0,200}(?:\\b(?:admin|add|change|edit|view|delete|remove|clear|history|log(?:in|out)|home|site|index|docs?|next|prev\\w*|first|last|back)_?\\w*(?:url|link|root|qs)\\b|url_for|absolute_url|permalink|static|asset|route|_path\\b|\\burl\\s*\\())@?[\\w.]{1,120}\\s*%>[\\\"'\\s>]"
+      ],
+      "message": "The whole link address comes from a variable. HTML escaping does not stop javascript: URLs, so a user-controlled value can run script when clicked.",
+      "fix": "Allow only http/https (or relative) URLs before rendering, and encode values placed inside a fixed URL.",
+      "playbook": "xss"
+    },
+    {
       "id": "xss-template-unescaped",
       "title": "Unescaped template output",
       "category": "xss",

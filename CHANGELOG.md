@@ -8,9 +8,11 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 - Rule `regex-nested-quantifier`: nested repetition such as `([0-9]+)+` (ReDoS).
+- Rule `xss-template-url-attribute`: a link whose whole address is a template variable.
+- `session-cookie-insecure` flags Express `session({...})` calls with no `cookie` options.
 - `ssrf-request-from-input` covers `needle`, `got`, `superagent`, `axios` and `undici`
   method calls with a URL variable; `xss-template-unescaped` covers `autoescape: false`
-  in JavaScript template settings. All three gaps were found by scanning OWASP NodeGoat.
+  in JavaScript template settings. All of these gaps were found by scanning OWASP NodeGoat.
 
 ## [0.5.2] — 2026-12-19
 
