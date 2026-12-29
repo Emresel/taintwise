@@ -17,6 +17,8 @@ on real issues instead of noise.
 - **Produces a report you can hand to anyone** — Markdown for people, SARIF for tools.
 - **Free and open source** (MIT). No account, no telemetry.
 
+[![Report on the Django benchmark app: 27 findings, 4 critical and 5 high](https://raw.githubusercontent.com/Emresel/taintwise/main/docs/assets/report-card.png)](https://github.com/Emresel/taintwise/blob/main/benchmark/results/2026-12-04-claude-code-teamdocs-run2/REPORT.md)
+
 > **Status: beta.** taintwise is tested end to end with Claude Code. Other agents
 > (Codex, Cursor, OpenCode, …) can load the same instructions through `AGENTS.md`,
 > but that is experimental and untested —

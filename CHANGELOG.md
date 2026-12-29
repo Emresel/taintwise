@@ -6,6 +6,12 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+- Partial audit of vuln-bank in `benchmark/results/`, scored against its author's list.
+
+### Changed
+- README shows findings from a published benchmark report.
+
 ## [0.6.0] — 2026-12-22
 
 ### Added
